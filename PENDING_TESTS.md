@@ -41,7 +41,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
 - [ ] Verify L1/R1 are previous/next at 0° and 90°, next/previous at 180° and 270°, independent of face-button rotation; verify RTL reverses each mapping.
 
-- [ ] Verify D-pad scrolling/navigation and Select+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled.
+- [ ] Verify D-pad scrolling/navigation and Hotkey+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled.
 - [ ] Verify ABXY and Select+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
 
 ### Exit binding
@@ -79,7 +79,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode uses one unpaired virtual spread slot at the normal dual-page scale.
 - [ ] Test paired/unpaired transitions with D-pad and shoulder controls in LTR and RTL.
-- [ ] Verify the 2-logical-pixel stacking-axis compatibility tolerance and 8-logical-pixel D-pad edge tolerance in both spread orientations and single-page mode.
+- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance and 8-logical-pixel D-pad edge tolerance in both spread orientations and single-page mode.
 
 ### UI feedback and rotation
 
@@ -98,7 +98,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify near-matching fixed-layout pages pair when their rendered stacked-axis dimensions differ by up to 24 pixels, while larger mismatches remain unpaired; test horizontal and vertical spreads, cover offset, and zoom changes.
 - [ ] Verify Select+L1 cycles single-page → dual-page horizontal → dual-page vertical → single-page, resets spread offsets, updates the layout, and persists the final mode across launches.
 - [ ] Verify Help selection begins scrolling when the selected row reaches approximately 75% of the viewport height at minimum, default, and maximum GUI font sizes; verify scrolling remains reversible and never clips the selected row.
-- [ ] Verify Select+D-pad Left/Right rotates the page counter-clockwise/clockwise at all reader rotations; normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
+- [ ] Verify Hotkey+D-pad Left/Right rotates the page counter-clockwise/clockwise at all reader rotations; normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
 - [ ] Verify TOC/Help selection and hold-repeat, menu navigation, panel resizing, and page-indicator/action-message expiry update only the overlay; confirm the PDF content render count and content-texture uploads remain unchanged during overlay-only updates. Verify an empty overlay causes no overlay texture upload or composition copy.
 - [ ] Verify X/Y zoom displays the current zoom percentage in the action overlay for single pages and dual-page spreads; confirm held-repeat updates the percentage, and no message is shown when zoom is clamped at either limit.
