@@ -87,9 +87,9 @@ static TOCEntry	*g_toc_entries = NULL;
 static int	g_toc_count = 0, g_toc_sel = 0;
 static bool	g_toc_active = false;
 
-/* Tap Select for the TOC; hold it as the hotkey for reader shortcuts. */
-static bool	g_select_button_held = false;
-static bool	g_select_chord_used = false;
+/* Tap the configured hotkey button for the TOC; hold it for reader shortcuts. */
+static bool	g_hotkey_button_held = false;
+static bool	g_hotkey_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
 static int	g_zoom_button = -1;
 static bool	g_zoom_repeated = false;
@@ -140,14 +140,12 @@ static const char	*g_help_lines[] = {
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
 	"A              Cycle fit: width / height / page; select TOC entry",
-	"Select+Left    Rotate page counter-clockwise",
-	"Select+Right   Rotate page clockwise",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
-	"Select         Tap: table of contents / hold: Hotkey",
+	"Hotkey         Tap: table of contents / hold: reader shortcuts", 
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
@@ -155,8 +153,8 @@ static const char	*g_help_lines[] = {
 	"",
 	"Hotkey+Up      Increase reading font size",
 	"Hotkey+Down    Decrease reading font size",
-	"Hotkey+Left    Rotate page counter-clockwise",
-	"Hotkey+Right   Rotate page clockwise",
+	"Hotkey+Left    Rotate page clockwise",
+	"Hotkey+Right   Rotate page counter-clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
 	"Hotkey+L1      Cycle single / dual horizontal / dual vertical",
@@ -1383,7 +1381,7 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = rtd->doc->rotation & 3;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
-	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
+	int dpad_rotation = g_hotkey_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -3028,16 +3026,16 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-				ErmReader_RotateLeft(doc);
-			else
 				ErmReader_RotateRight(doc);
+			else
+				ErmReader_RotateLeft(doc);
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
 			else {
 				ErmReader_SaveDocumentState(doc);
 				ShowActionMessage((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-					? "Rotation: counter-clockwise" : "Rotation: clockwise");
+					? "Rotation: clockwise" : "Rotation: counter-clockwise");
 				*flags |= FLAG_RENDER;
 			}
 			break;
@@ -3373,7 +3371,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					{
 						ListNavStop();
 						StopHeldZoom();
-						g_select_button_held = true; g_select_chord_used = false;
+						g_select_button_held = true; g_hotkey_chord_used = false;
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_START)
