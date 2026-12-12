@@ -196,7 +196,7 @@ static const char	*g_help_lines[] = {
 #define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 16
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
-static bool g_help_font_family_available = false;
+static bool g_help_reflowable_document = false;
 
 static int HelpSectionForLine(int line)
 {
@@ -214,7 +214,7 @@ static int HelpLineIsVisible(int line)
 {
 	int i, section = -1;
 	/* Reading-font size shortcuts are meaningful only for reflowable documents. */
-	if (!g_help_font_family_available
+	if (!g_help_reflowable_document
 		&& (line == HELP_LINE_HOTKEY_FONT_SIZE_INCREASE
 			|| line == HELP_LINE_HOTKEY_FONT_SIZE_DECREASE))
 		return 0;
@@ -3140,7 +3140,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		return ERMREADER_EXIT_OPEN_ERROR;
 	}
 
-	g_help_font_family_available = db_is_reflowable(rtd->doc->doc);
+	g_help_reflowable_document = db_is_reflowable(rtd->doc->doc);
 	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
 		? rtd->gui_font_size : 21;
 	
