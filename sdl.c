@@ -2497,7 +2497,7 @@ static void HelpStepSelection(int dir, int height)
 {
 	int count = HelpVisibleLineCount();
 	int visible = (height - GuiScale(88)) / GuiScale(36);
-	int anchor = ((height * 3 / 4) - GuiScale(80)) / GuiScale(36);
+	int anchor = ((height * 3 / 4) - GuiScale(80)) / GuiScale(36) + 1;
 	int max_scroll;
 	if (visible < 1) visible = 1;
 	if (anchor < 1) anchor = 1;
@@ -2581,7 +2581,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
 	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
 	if (visible < 1) visible = 1;
-	anchor = ((display->h * 3 / 4) - y0) / visual_line_h;
+	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
 	if (anchor < 1) anchor = 1;
 	count = HelpVisibleLineCount();
 	max_scroll = count > visible ? count - visible : 0;
