@@ -25,7 +25,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
 - [ ] Verify `face_buttons_rotate` defaults to `0`, is saved as `1` after a launch with `-face-button-rotation`, and is restored on the next launch; verify `-face-button-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-face-button-rotation` and `-face-button-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
-- [ ] Verify Hotkey+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Select is not held.
+- [ ] Verify Hotkey+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Hotkey is not held.
 
 ### SDL controller mappings
 
@@ -96,7 +96,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify the per-page bounds cache on-device and compare spread/page-turn performance with the last known-good build.
 - [ ] Alternate rendering both pages of a dual-page EPUB spread with differing page bounds; verify each render uses its own page dimensions after both cold and warm display-list cache hits, and that no `render rectangle is outside the page bounds` placeholder appears. Repeat after navigating away and back.
 - [ ] Verify near-matching fixed-layout pages pair when their rendered stacked-axis dimensions differ by up to 24 pixels, while larger mismatches remain unpaired; test horizontal and vertical spreads, cover offset, and zoom changes.
-- [ ] Verify Select+L1 cycles single-page → dual-page horizontal → dual-page vertical → single-page, resets spread offsets, updates the layout, and persists the final mode across launches.
+- [ ] Verify Hotkey+L1 cycles single-page → dual-page horizontal → dual-page vertical → single-page, resets spread offsets, updates the layout, and persists the final mode across launches.
 - [ ] Verify Help selection begins scrolling when the selected row reaches approximately 75% of the viewport height at minimum, default, and maximum GUI font sizes; verify scrolling remains reversible and never clips the selected row.
 - [ ] Verify Hotkey+D-pad Left rotates clockwise and Right rotates counter-clockwise at all reader rotations; while Hotkey is held, D-pad and L1/R1 inputs perform only their shortcut (no normal scrolling or page turn); normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
