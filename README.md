@@ -52,6 +52,31 @@ The selected layout determines which physical button position receives each acti
 | West | Y — zoom out | X — zoom in |
 
 
+### SDL2 renderer and VSync preferences
+
+SDL2's renderer and presentation settings can be selected by the launcher through
+environment variables. Set them before starting ermReader:
+
+- `SDL_RENDER_DRIVER`: preferred SDL renderer backend (for example, `opengles2`,
+  `opengl`, or `software`). The available backends depend on how SDL2 was built
+  for the device. This is a hint: if the requested backend is unavailable, SDL2
+  may select its default renderer instead.
+- `SDL_RENDER_VSYNC`: request synchronized presentation with `1`, or disable
+  the request with `0`. VSync support depends on the selected renderer and
+  display driver; the request is not a guarantee.
+
+For example, a SpruceOS launch script can use:
+
+```sh
+SDL_RENDER_DRIVER=opengles2 SDL_RENDER_VSYNC=1 ./ermreader /path/to/book.pdf
+```
+
+Omit either variable to let SDL2 use its default. ermReader does not override
+these two SDL hints. At startup it logs the effective SDL hint preferences,
+the active video driver, the renderer actually created, and whether SDL reports
+the renderer's VSync flag as active. Compare the reported active renderer rather
+than assuming the requested backend was selected.
+
 ### Custom SDL2 controller mappings
 
 ermReader uses SDL2's GameController API. If SDL2 does not recognise a controller, or its default button/axis layout is unsuitable, you can provide additional SDL GameController database mappings through either of these environment variables:
