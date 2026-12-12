@@ -90,6 +90,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Interactive document lifecycle cleanup
 
+- [ ] Verify a direct `ErmReader_SDL_Main()` call with a null/unopened runtime context returns `ERMREADER_EXIT_OPEN_ERROR` before SDL initialization.
 - [ ] Build and launch with EPUB, PDF, CBZ, and CBR documents; verify the interactive reader starts only after a successful open and never enters a blank/no-document state. Exit through B and the Main Menu Exit item; verify the document closes and the reader terminates cleanly.
 - [ ] With an EPUB open, verify Select+Left/Right changes the reading-font family, relayouts the book, and persists the selected family. Verify Help lists these shortcuts.
 - [ ] With PDF, CBZ, and CBR open, verify Select+Left/Right does not change the reading-font family, trigger relayout, or display font-change feedback; verify Help omits the reading-font family shortcuts.
