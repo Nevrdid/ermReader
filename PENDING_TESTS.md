@@ -41,7 +41,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
 - [ ] Verify L1/R1 are previous/next at 0° and 90°, next/previous at 180° and 270°, independent of face-button rotation; verify RTL reverses each mapping.
 
-- [ ] Verify D-pad scrolling/navigation and Hotkey+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled; hotkey chords must suppress the paired button's normal action and any held-repeat.
+- [ ] Verify normal D-pad scrolling/navigation follows reader orientation at all four rotations with face-button rotation both disabled and enabled. Verify Hotkey+D-pad chords use the face-button rotation setting (physical directions when disabled, rotated directions when enabled) and suppress the paired button's normal action and any held-repeat.
 - [ ] Verify ABXY and Hotkey+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
 
 ### Exit binding
