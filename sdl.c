@@ -338,33 +338,48 @@ static void	DestroyFramebuffer( void )
 	g_overlay_visible = false;
 }
 
-/* (Re)create the framebuffer and its texture; 0 on success */
+/* (Re)create the framebuffer and its textures; 0 on success.
+ * Keep the current set alive until every replacement resource is ready. */
 static int	CreateFramebuffer( int w, int h )
 {
-	DestroyFramebuffer();
-	g_fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
-	if (!g_fb)
-		return -1;
-	g_texture = SDL_CreateTexture( g_renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, w, h );
-	if (!g_texture)
-	{
-		DestroyFramebuffer();
-		return -1;
-	}
-	{
-		g_overlay_fb = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-		g_overlay_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
-			SDL_TEXTUREACCESS_STREAMING, w, h);
-		if (!g_overlay_fb || !g_overlay_texture
-			|| SDL_SetTextureBlendMode(g_overlay_texture, SDL_BLENDMODE_BLEND) != 0)
-		{
-			DestroyFramebuffer();
-			return -1;
-		}
-	}
-	return 0;
-}
+	SDL_Surface *fb = NULL, *overlay_fb = NULL;
+	SDL_Texture *texture = NULL, *overlay_texture = NULL;
 
+	fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
+	if (!fb)
+		goto fail;
+	texture = SDL_CreateTexture( g_renderer, SDL_PIXELFORMAT_XRGB8888,
+		SDL_TEXTUREACCESS_STREAMING, w, h );
+	if (!texture)
+		goto fail;
+	overlay_fb = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!overlay_fb)
+		goto fail;
+	overlay_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
+		SDL_TEXTUREACCESS_STREAMING, w, h);
+	if (!overlay_texture
+		|| SDL_SetTextureBlendMode(overlay_texture, SDL_BLENDMODE_BLEND) != 0)
+		goto fail;
+
+	/* Commit the complete replacement only after all allocations succeed. */
+	DestroyFramebuffer();
+	g_fb = fb;
+	g_texture = texture;
+	g_overlay_fb = overlay_fb;
+	g_overlay_texture = overlay_texture;
+	return 0;
+
+fail:
+	if (overlay_texture)
+		SDL_DestroyTexture(overlay_texture);
+	if (overlay_fb)
+		SDL_FreeSurface(overlay_fb);
+	if (texture)
+		SDL_DestroyTexture(texture);
+	if (fb)
+		SDL_FreeSurface(fb);
+	return -1;
+}
 static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
 {
 	return (Uint8 *)d->pixels + ly * d->pitch + lx * d->format->BytesPerPixel;
@@ -2298,18 +2313,29 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		rotation = doc->rotation & 3;
 		if (rotation != g_reader_rotation)
 		{
-			int ow, oh;
-			if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) != 0
-				|| CreateFramebuffer(((rotation + g_display_rotation) & 1) ? oh : ow,
-					((rotation + g_display_rotation) & 1) ? ow : oh) != 0)
+			int ow, oh, logical_w, logical_h;
+			if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) != 0)
 			{
-				fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
+				fprintf(stderr, "ermReader: cannot query renderer size during rotation: %s\\n",
 					SDL_GetError());
 				*failed_page = doc->page_cur;
 				return -1;
 			}
+			logical_w = ((rotation + g_display_rotation) & 1) ? oh : ow;
+			logical_h = ((rotation + g_display_rotation) & 1) ? ow : oh;
+			/* A half-turn changes orientation, not the logical framebuffer size. */
+			if (logical_w != display->w || logical_h != display->h)
+			{
+				if (CreateFramebuffer(logical_w, logical_h) != 0)
+				{
+					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\\n",
+						SDL_GetError());
+					*failed_page = doc->page_cur;
+					return -1;
+				}
+				display = DrawSurface();
+			}
 			g_reader_rotation = rotation;
-			display = DrawSurface();
 			if (LayoutDocumentForViewport(rtd, display))
 			{
 				*failed_page = doc->page_cur;
