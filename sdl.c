@@ -54,6 +54,9 @@
 #define FLAG_RENDER	0x0002
 #define FLAG_OVERLAY	0x0004
 
+/* SDL's mapped Back/Select control is the reader's hold-to-use hotkey. */
+#define READER_HOTKEY_BUTTON SDL_CONTROLLER_BUTTON_BACK
+
 
 typedef enum
 {
@@ -149,7 +152,7 @@ static const char	*g_help_lines[] = {
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
-	"Reader shortcuts (hold Select in reading view)",
+	"Reader shortcuts (hold Hotkey in reading view)",
 	"",
 	"Hotkey+Up      Increase reading font size",
 	"Hotkey+Down    Decrease reading font size",
@@ -174,7 +177,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
-	"B / Select     Close TOC",
+	"B / Hotkey     Close TOC",
 	"Start          Close TOC",
 	"",
 	"Optional controls",
@@ -3229,7 +3232,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
-		if (g_zoom_button >= 0 && !g_select_button_held
+		if (g_zoom_button >= 0 && !g_hotkey_button_held
 			&& g_state == NORMAL && SDL_TICKS_PASSED(SDL_GetTicks(), g_zoom_next))
 		{
 			if (ApplyHeldZoom(rtd, display, (Uint8)g_zoom_button))
@@ -3326,7 +3329,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			int timeout = -1;
 			if (g_list_nav_dir)
 				timeout = SDL_TICKS_PASSED(now, g_list_nav_next) ? 0 : (int)(g_list_nav_next - now);
-			if (g_zoom_button >= 0 && !g_select_button_held && g_state == NORMAL)
+			if (g_zoom_button >= 0 && !g_hotkey_button_held && g_state == NORMAL)
 			{
 				int remaining = SDL_TICKS_PASSED(now, g_zoom_next) ? 0 : (int)(g_zoom_next - now);
 				if (timeout < 0 || remaining < timeout) timeout = remaining;
@@ -3367,16 +3370,16 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_CONTROLLERBUTTONDOWN:
 				{
 					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
-					if (button == SDL_CONTROLLER_BUTTON_BACK)
+					if (button == READER_HOTKEY_BUTTON)
 					{
 						ListNavStop();
 						StopHeldZoom();
-						g_select_button_held = true; g_hotkey_chord_used = false;
+						g_hotkey_button_held = true; g_hotkey_chord_used = false;
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_START)
 					{
-						if (g_select_button_held) g_select_chord_used = true;
+						if (g_hotkey_button_held) g_hotkey_chord_used = true;
 						else if (g_state == NORMAL)
 						{
 							ListNavStop();
@@ -3409,13 +3412,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else CloseCurrentFile( rtd, &flags );
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held && g_state == NORMAL)
+					if (button == SDL_CONTROLLER_BUTTON_B && !g_hotkey_button_held && g_state == NORMAL)
 					{
 						ListNavStop();
 						flags |= FLAG_QUIT;
 						break;
 					}
-					if (g_select_button_held)
+					if (g_hotkey_button_held)
 					{
 						if (button == SDL_CONTROLLER_BUTTON_B || button == SDL_CONTROLLER_BUTTON_X
 							|| button == SDL_CONTROLLER_BUTTON_Y || button == SDL_CONTROLLER_BUTTON_DPAD_UP
@@ -3423,7 +3426,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							|| button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT
 							|| button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
 						{
-							g_select_chord_used = true;
+							/* The held hotkey owns this input; cancel any pending normal repeat. */
+							ListNavStop();
+							StopHeldZoom();
+							g_hotkey_chord_used = true;
 							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
@@ -3467,14 +3473,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_CONTROLLERBUTTONUP:
 				{
 					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
-					if (button == SDL_CONTROLLER_BUTTON_BACK)
+					if (button == READER_HOTKEY_BUTTON)
 					{
-						g_select_button_held = false;
-						if (!g_select_chord_used)
+						g_hotkey_button_held = false;
+						if (!g_hotkey_chord_used)
 						{
 							g_state = OpenTOCPanel( rtd, &flags );
 						}
-						g_select_chord_used = false;
+						g_hotkey_chord_used = false;
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
@@ -3494,7 +3500,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						bool left = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
-						if (down && !*held && !g_select_button_held && g_state == NORMAL)
+						if (down && !*held && !g_hotkey_button_held && g_state == NORMAL)
 						{
 							int delta = LogicalShoulderPageDelta(rtd, left, 10);
 							SkipPages(rtd->doc, rtd, delta, &flags);
