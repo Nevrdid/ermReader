@@ -2362,6 +2362,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 
 static void	CloseCurrentFile( ErmReader_RTD *rtd, unsigned short *flags )
 {
+	/* Keep this cleanup boundary idempotent even if the document was already closed. */
 	if (ErmReader_IsDocValid( rtd))
 		ErmReader_Close( rtd );
 
