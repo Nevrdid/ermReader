@@ -54,6 +54,9 @@
 #define FLAG_RENDER	0x0002
 #define FLAG_OVERLAY	0x0004
 
+/* SDL's mapped Back control is the reader's hold-to-use hotkey. */
+#define READER_HOTKEY_BUTTON SDL_CONTROLLER_BUTTON_BACK
+
 
 typedef enum
 {
@@ -87,9 +90,9 @@ static TOCEntry	*g_toc_entries = NULL;
 static int	g_toc_count = 0, g_toc_sel = 0;
 static bool	g_toc_active = false;
 
-/* Tap Select for the TOC; hold it as the hotkey for reader shortcuts. */
-static bool	g_select_button_held = false;
-static bool	g_select_chord_used = false;
+/* Tap the reader hotkey for the TOC; hold it for reader shortcuts. */
+static bool	g_hotkey_button_held = false;
+static bool	g_hotkey_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
 static int	g_zoom_button = -1;
 static bool	g_zoom_repeated = false;
@@ -140,26 +143,24 @@ static const char	*g_help_lines[] = {
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
 	"A              Cycle fit: width / height / page; select TOC entry",
-	"Select+Left    Previous reading font",
-	"Select+Right   Next reading font",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
-	"Select         Tap: table of contents / hold: Hotkey",
+	"Select         Open table of contents",
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
-	"Reader shortcuts (hold Select in reading view)",
+	"Combo shortcuts (Hotkey: Select)",
 	"",
 	"Hotkey+Up      Increase reading font size",
 	"Hotkey+Down    Decrease reading font size",
-	"Hotkey+Left    Previous reading font",
-	"Hotkey+Right   Next reading font",
+	"Hotkey+Left    Rotate page clockwise",
+	"Hotkey+Right   Rotate page counter-clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
-	"Hotkey+L1      Toggle dual-page mode",
+	"Hotkey+L1      Cycle single / dual horizontal / dual vertical",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
 	"Reading behaviour",
@@ -167,7 +168,7 @@ static const char	*g_help_lines[] = {
 	"Hold D-pad to repeat scrolling",
 	"Default scroll step: 90% of viewport",
 	"Page/spread number appears briefly after navigation",
-	"Dual-page mode pairs consecutive pages where possible",
+	"Dual-page mode pairs consecutive pages with similar dimensions",
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
 	"Rotate the reader to match the handheld orientation",
 	"",
@@ -176,7 +177,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
-	"B / Select     Close TOC",
+	"B / Hotkey     Close TOC",
 	"Start          Close TOC",
 	"",
 	"Optional controls",
@@ -191,21 +192,17 @@ static const char	*g_help_lines[] = {
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
 #define HELP_SECTION_COUNT 6
-#define HELP_LINE_FONT_PREVIOUS 4
-#define HELP_LINE_FONT_NEXT 5
-#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 17
-#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 18
-#define HELP_LINE_HOTKEY_FONT_PREVIOUS 19
-#define HELP_LINE_HOTKEY_FONT_NEXT 20
+#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 15
+#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 16
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
-static bool g_help_font_family_available = false;
+static bool g_help_reflowable_document = false;
 
 static int HelpSectionForLine(int line)
 {
 	const char *title = g_help_lines[line];
 	if (!strcmp(title, "Game controller controls")) return 0;
-	if (!strcmp(title, "Reader shortcuts")) return 1;
+	if (!strcmp(title, "Combo shortcuts (Hotkey: Select)")) return 1;
 	if (!strcmp(title, "Reading behaviour")) return 2;
 	if (!strcmp(title, "In document TOC")) return 3;
 	if (!strcmp(title, "Optional controls")) return 4;
@@ -216,13 +213,10 @@ static int HelpSectionForLine(int line)
 static int HelpLineIsVisible(int line)
 {
 	int i, section = -1;
-	/* Reading-font size and family shortcuts are meaningful only for reflowable documents. */
-	if (!g_help_font_family_available
+	/* Reading-font size shortcuts are meaningful only for reflowable documents. */
+	if (!g_help_reflowable_document
 		&& (line == HELP_LINE_HOTKEY_FONT_SIZE_INCREASE
-			|| line == HELP_LINE_HOTKEY_FONT_SIZE_DECREASE
-			|| line == HELP_LINE_FONT_PREVIOUS || line == HELP_LINE_FONT_NEXT
-			|| line == HELP_LINE_HOTKEY_FONT_PREVIOUS
-			|| line == HELP_LINE_HOTKEY_FONT_NEXT))
+			|| line == HELP_LINE_HOTKEY_FONT_SIZE_DECREASE))
 		return 0;
 	for (i = line; i >= 0; i--)
 	{
@@ -1390,7 +1384,7 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	int rotation = rtd->doc->rotation & 3;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
-	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
+	int dpad_rotation = g_hotkey_button_held ? face_rotation : rotation;
 
 	if (rtd->xbox_layout)
 	{
@@ -1629,7 +1623,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
     int *vertical);
 
-#define LOGICAL_SPREAD_DIMENSION_TOLERANCE 2
+#define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
 #define LOGICAL_PAGE_EDGE_TOLERANCE 8
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
@@ -1866,7 +1860,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     }
     /* Pairing is based on the unzoomed fit geometry, so zooming cannot make
      * pages unexpectedly join or split. Compare the stacked-axis dimensions
-     * in rendered pixels, allowing small PDF-box rounding differences. */
+     * in rendered pixels, allowing modest differences in page-box dimensions. */
     if (db_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
         || db_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
         return 0;
@@ -2504,8 +2498,10 @@ static void HelpStepSelection(int dir, int height)
 {
 	int count = HelpVisibleLineCount();
 	int visible = (height - GuiScale(88)) / GuiScale(36);
+	int anchor = ((height * 3 / 4) - GuiScale(80)) / GuiScale(36) + 1;
 	int max_scroll;
 	if (visible < 1) visible = 1;
+	if (anchor < 1) anchor = 1;
 	if (dir > 0 && g_help_selected < count - 1)
 		g_help_selected++;
 	else if (dir < 0 && g_help_selected > 0)
@@ -2513,8 +2509,8 @@ static void HelpStepSelection(int dir, int height)
 	max_scroll = count > visible ? count - visible : 0;
 	if (g_help_selected < g_help_scroll)
 		g_help_scroll = g_help_selected;
-	else if (g_help_selected >= g_help_scroll + visible)
-		g_help_scroll = g_help_selected - visible + 1;
+	else if (g_help_selected >= g_help_scroll + anchor)
+		g_help_scroll = g_help_selected - anchor + 1;
 	if (g_help_scroll > max_scroll)
 		g_help_scroll = max_scroll;
 }
@@ -2569,7 +2565,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
-	int visible, i, max_scroll, panel_extent, count;
+	int visible, i, max_scroll, panel_extent, count, anchor;
 	if (!g_help_active)
 		return;
 
@@ -2586,13 +2582,15 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
 	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
 	if (visible < 1) visible = 1;
+	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
+	if (anchor < 1) anchor = 1;
 	count = HelpVisibleLineCount();
 	max_scroll = count > visible ? count - visible : 0;
 	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
 	if (g_help_selected >= count) g_help_selected = count ? count - 1 : 0;
 	if (g_help_selected < g_help_scroll) g_help_scroll = g_help_selected;
-	if (g_help_selected >= g_help_scroll + visible)
-		g_help_scroll = g_help_selected - visible + 1;
+	if (g_help_selected >= g_help_scroll + anchor)
+		g_help_scroll = g_help_selected - anchor + 1;
 
 	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
@@ -2680,10 +2678,10 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int x, y;
 	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[10][96], rotation[32], gui_size[24];
+	char row_text[10][96], gui_size[24], reading_font[128];
 	const char *labels[10] = {
 		"Night mode", "Reading direction", "Dual-page mode",
-		"Spread orientation", "Cover-page offset", "Page rotation",
+		"Spread orientation", "Cover-page offset", "Reading font family",
 		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
 	};
 	const char *values[10];
@@ -2697,14 +2695,16 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
 	values[9] = gui_size;
+	snprintf(reading_font, sizeof(reading_font), "%s",
+		db_is_reflowable(doc->doc)
+			? (db_get_reading_font() ? db_get_reading_font() : "Default")
+			: "Not available");
+	values[5] = reading_font;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	snprintf(rotation, sizeof(rotation), "%d degrees",
-		(doc->rotation & 3) * 90);
-	values[5] = rotation;
 	values[6] = doc->fit_method == HEIGHT ? "Height"
 		: doc->fit_method == PAGE ? "Page" : "Width";
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
@@ -2725,7 +2725,8 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 10; i++) {
 		int item_y = row_y + i * row_gap;
-		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
+		int disabled = ((i == 3 || i == 4) && !rtd->side_by_side)
+			|| (i == 5 && !db_is_reflowable(doc->doc));
 		Uint8 color = disabled ? 0x70 : 0xD8;
 		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
 			labels[i], values[i]);
@@ -2832,9 +2833,14 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			doc->xoffset = doc->yoffset = 0;
 			break;
 		case 5:
-			if (direction > 0) ErmReader_RotateRight(doc);
-			else ErmReader_RotateLeft(doc);
-			doc->xoffset = doc->yoffset = 0;
+			if (!db_is_reflowable(doc->doc)) break;
+			if (db_cycle_reading_font(direction) == 0) {
+				const char *family = db_get_reading_font();
+				if (family)
+					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+			}
 			break;
 		case 6:
 			if (direction > 0)
@@ -2862,7 +2868,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (g_options_selection == 5 || g_options_selection == 6)
+	if (g_options_selection == 6)
 		ErmReader_SaveDocumentState(doc);
 	if (g_options_selection <= 6)
 		*flags |= FLAG_RENDER;
@@ -2998,8 +3004,8 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 	return NORMAL;
 }
 
-/* Apply Select+button shortcuts directly from controller input. */
-static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
+/* Apply hotkey+button shortcuts directly from controller input. */
+static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
@@ -3022,20 +3028,17 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			if (db_is_reflowable(doc->doc)
-				&& db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
-				const char *family = db_get_reading_font();
-				char message[80];
-				if (family) {
-					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
-					ErmReader_SaveSettings(rtd);
-				}
-				if (LayoutDocumentForViewport(rtd, display) == 0)
-					snprintf(message, sizeof(message), "Font: %.68s",
-						family ? family : "Default");
-				else
-					snprintf(message, sizeof(message), "Font change failed");
-				ShowActionMessage(message);
+			if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+				ErmReader_RotateRight(doc);
+			else
+				ErmReader_RotateLeft(doc);
+			doc->xoffset = doc->yoffset = 0;
+			if (LayoutDocumentForViewport(rtd, display))
+				*flags |= FLAG_QUIT;
+			else {
+				ErmReader_SaveDocumentState(doc);
+				ShowActionMessage((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+					? "Rotation: clockwise" : "Rotation: counter-clockwise");
 				*flags |= FLAG_RENDER;
 			}
 			break;
@@ -3069,8 +3072,18 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			rtd->side_by_side = !rtd->side_by_side;
-			ShowActionMessage(rtd->side_by_side ? "Dual-page mode ON" : "Dual-page mode OFF");
+			if (!rtd->side_by_side) {
+				rtd->side_by_side = 1;
+				rtd->spread_vertical = false;
+				ShowActionMessage("Dual-page horizontal");
+			} else if (!rtd->spread_vertical) {
+				rtd->spread_vertical = true;
+				ShowActionMessage("Dual-page vertical");
+			} else {
+				rtd->side_by_side = 0;
+				rtd->spread_vertical = false;
+				ShowActionMessage("Single-page mode");
+			}
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
@@ -3127,7 +3140,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		return ERMREADER_EXIT_OPEN_ERROR;
 	}
 
-	g_help_font_family_available = db_is_reflowable(rtd->doc->doc);
+	g_help_reflowable_document = db_is_reflowable(rtd->doc->doc);
 	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
 		? rtd->gui_font_size : 21;
 	
@@ -3219,7 +3232,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
-		if (g_zoom_button >= 0 && !g_select_button_held
+		if (g_zoom_button >= 0 && !g_hotkey_button_held
 			&& g_state == NORMAL && SDL_TICKS_PASSED(SDL_GetTicks(), g_zoom_next))
 		{
 			if (ApplyHeldZoom(rtd, display, (Uint8)g_zoom_button))
@@ -3316,7 +3329,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			int timeout = -1;
 			if (g_list_nav_dir)
 				timeout = SDL_TICKS_PASSED(now, g_list_nav_next) ? 0 : (int)(g_list_nav_next - now);
-			if (g_zoom_button >= 0 && !g_select_button_held && g_state == NORMAL)
+			if (g_zoom_button >= 0 && !g_hotkey_button_held && g_state == NORMAL)
 			{
 				int remaining = SDL_TICKS_PASSED(now, g_zoom_next) ? 0 : (int)(g_zoom_next - now);
 				if (timeout < 0 || remaining < timeout) timeout = remaining;
@@ -3357,16 +3370,16 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_CONTROLLERBUTTONDOWN:
 				{
 					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
-					if (button == SDL_CONTROLLER_BUTTON_BACK)
+					if (button == READER_HOTKEY_BUTTON)
 					{
 						ListNavStop();
 						StopHeldZoom();
-						g_select_button_held = true; g_select_chord_used = false;
+						g_hotkey_button_held = true; g_hotkey_chord_used = false;
 						break;
 					}
 					if (button == SDL_CONTROLLER_BUTTON_START)
 					{
-						if (g_select_button_held) g_select_chord_used = true;
+						if (g_hotkey_button_held) g_hotkey_chord_used = true;
 						else if (g_state == NORMAL)
 						{
 							ListNavStop();
@@ -3399,13 +3412,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else CloseCurrentFile( rtd, &flags );
 						break;
 					}
-					if (button == SDL_CONTROLLER_BUTTON_B && !g_select_button_held && g_state == NORMAL)
+					if (button == SDL_CONTROLLER_BUTTON_B && !g_hotkey_button_held && g_state == NORMAL)
 					{
 						ListNavStop();
 						flags |= FLAG_QUIT;
 						break;
 					}
-					if (g_select_button_held)
+					if (g_hotkey_button_held)
 					{
 						if (button == SDL_CONTROLLER_BUTTON_B || button == SDL_CONTROLLER_BUTTON_X
 							|| button == SDL_CONTROLLER_BUTTON_Y || button == SDL_CONTROLLER_BUTTON_DPAD_UP
@@ -3413,8 +3426,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							|| button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT
 							|| button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
 						{
-							g_select_chord_used = true;
-							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
+							/* The held hotkey owns this input; cancel any pending normal repeat. */
+							ListNavStop();
+							StopHeldZoom();
+							g_hotkey_chord_used = true;
+							if (g_state == NORMAL) HotkeyChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 							else if (g_state == MAIN_MENU) g_state = MainMenuInput(rtd, button, &flags);
@@ -3457,14 +3473,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_CONTROLLERBUTTONUP:
 				{
 					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
-					if (button == SDL_CONTROLLER_BUTTON_BACK)
+					if (button == READER_HOTKEY_BUTTON)
 					{
-						g_select_button_held = false;
-						if (!g_select_chord_used)
+						g_hotkey_button_held = false;
+						if (!g_hotkey_chord_used)
 						{
 							g_state = OpenTOCPanel( rtd, &flags );
 						}
-						g_select_chord_used = false;
+						g_hotkey_chord_used = false;
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
@@ -3484,7 +3500,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						bool left = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
-						if (down && !*held && !g_select_button_held && g_state == NORMAL)
+						if (down && !*held && !g_hotkey_button_held && g_state == NORMAL)
 						{
 							int delta = LogicalShoulderPageDelta(rtd, left, 10);
 							SkipPages(rtd->doc, rtd, delta, &flags);
