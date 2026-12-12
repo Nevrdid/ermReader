@@ -192,8 +192,8 @@ static const char	*g_help_lines[] = {
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
 #define HELP_SECTION_COUNT 6
-#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 17
-#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 18
+#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 15
+#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 16
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
 static bool g_help_font_family_available = false;
