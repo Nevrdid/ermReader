@@ -88,6 +88,13 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify action-feedback messages expire while idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the current build.
 
+### Interactive document lifecycle cleanup
+
+- [ ] Build and launch with EPUB, PDF, CBZ, and CBR documents; verify the interactive reader starts only after a successful open and never enters a blank/no-document state. Exit through B and the Main Menu Exit item; verify the document closes and the reader terminates cleanly.
+- [ ] With an EPUB open, verify Select+Left/Right changes the reading-font family, relayouts the book, and persists the selected family. Verify Help lists these shortcuts.
+- [ ] With PDF, CBZ, and CBR open, verify Select+Left/Right does not change the reading-font family, trigger relayout, or display font-change feedback; verify Help omits the reading-font family shortcuts.
+- [ ] Recheck CLI-only `-page-count`, `-export`, and `-list-fonts` modes to confirm they remain independent of SDL reader startup and continue to work without an interactive document session.
+
 ### Build and performance
 
 - [ ] Build after the Phase 4 cleanup and latest backend/overlay changes.
