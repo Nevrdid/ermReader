@@ -2408,8 +2408,6 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 {
 	int page, max_x, max_y;
 
-	if (!doc)
-		return;
 	page = doc->page_cur + (rtd->right_to_left ? -delta : delta);
 	if (page < 0) page = 0;
 	else if (page >= doc->page_count) page = doc->page_count - 1;
@@ -2822,7 +2820,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (doc && (g_options_selection == 5 || g_options_selection == 6))
+	if (g_options_selection == 5 || g_options_selection == 6)
 		ErmReader_SaveDocumentState(doc);
 	if (g_options_selection <= 6)
 		*flags |= FLAG_RENDER;
@@ -3069,7 +3067,7 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 		&& a->finescale == b->finescale;
 }
 
-int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
+	int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 {
 	SDL_GameController	*controller = NULL;
 	SDL_Surface	*display;
@@ -3080,6 +3078,13 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	bool state_dirty = false;
 	Uint32 state_save_at = 0;
 	int exit_status = 0;
+
+	/* The interactive reader is entered only after a successful document open. */
+	if (!rtd || !rtd->doc || !rtd->doc->doc)
+	{
+		fprintf(stderr, "ermReader: interactive reader requires an open document\n");
+		return ERMREADER_EXIT_OPEN_ERROR;
+	}
 
 	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
 		? rtd->gui_font_size : 21;
