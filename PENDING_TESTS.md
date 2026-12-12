@@ -56,6 +56,12 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ## Phase 4 — Rendering and performance
 
+### SDL renderer and VSync environment preferences
+
+- [ ] On each target SDL2 build, launch with `SDL_RENDER_DRIVER=opengles2` and confirm startup logs show the requested hint and the actual renderer; repeat with an unavailable renderer name and confirm SDL's fallback is clearly visible in the logs.
+- [ ] Launch with `SDL_RENDER_VSYNC=1` and `SDL_RENDER_VSYNC=0`; confirm the logged preference changes and compare it with the actual `SDL_RENDERER_PRESENTVSYNC` flag. Verify unset variables retain SDL defaults.
+- [ ] Confirm launcher-provided SDL hints are not overwritten by ermReader and that headless `-export` / `-page-count` modes do not initialise SDL or emit renderer diagnostics.
+
 ### Headless page export
 
 - [ ] Build with the `-export` changes and verify `db_export_image` links against `fz_save_pixmap_as_png`.
