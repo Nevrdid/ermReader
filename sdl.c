@@ -193,6 +193,8 @@ static const char	*g_help_lines[] = {
 #define HELP_SECTION_COUNT 6
 #define HELP_LINE_FONT_PREVIOUS 4
 #define HELP_LINE_FONT_NEXT 5
+#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 17
+#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 18
 #define HELP_LINE_HOTKEY_FONT_PREVIOUS 19
 #define HELP_LINE_HOTKEY_FONT_NEXT 20
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
@@ -214,9 +216,11 @@ static int HelpSectionForLine(int line)
 static int HelpLineIsVisible(int line)
 {
 	int i, section = -1;
-	/* Font-family shortcuts are meaningful only for reflowable documents. */
+	/* Reading-font size and family shortcuts are meaningful only for reflowable documents. */
 	if (!g_help_font_family_available
-		&& (line == HELP_LINE_FONT_PREVIOUS || line == HELP_LINE_FONT_NEXT
+		&& (line == HELP_LINE_HOTKEY_FONT_SIZE_INCREASE
+			|| line == HELP_LINE_HOTKEY_FONT_SIZE_DECREASE
+			|| line == HELP_LINE_FONT_PREVIOUS || line == HELP_LINE_FONT_NEXT
 			|| line == HELP_LINE_HOTKEY_FONT_PREVIOUS
 			|| line == HELP_LINE_HOTKEY_FONT_NEXT))
 		return 0;
