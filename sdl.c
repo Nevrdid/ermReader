@@ -2704,9 +2704,6 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	snprintf(rotation, sizeof(rotation), "%d degrees",
-		(doc->rotation & 3) * 90);
-	values[5] = rotation;
 	values[6] = doc->fit_method == HEIGHT ? "Height"
 		: doc->fit_method == PAGE ? "Page" : "Width";
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
