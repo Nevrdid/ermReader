@@ -3079,7 +3079,6 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 		&& a->finescale == b->finescale;
 }
 
-
 int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 {
 	SDL_GameController	*controller = NULL;
