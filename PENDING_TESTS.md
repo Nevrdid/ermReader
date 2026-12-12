@@ -88,17 +88,11 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify action-feedback messages expire while idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the current build.
 
-### Interactive document lifecycle cleanup
-
-- [ ] Verify a direct `ErmReader_SDL_Main()` call with a null/unopened runtime context returns `ERMREADER_EXIT_OPEN_ERROR` before SDL initialization.
-- [ ] Build and launch with EPUB, TXT, PDF, CBZ, and CBR documents; verify the interactive reader starts only after a successful open and never enters a blank/no-document state. Exit through B and the Main Menu Exit item; verify the document closes and the reader terminates cleanly.
-- [ ] With EPUB and TXT open, verify Select+Left/Right changes the reading-font family and Select+Up/Down changes reading-font size; both relayout the document and persist the settings. Verify Help lists these shortcuts.
-- [ ] With PDF, CBZ, and CBR open, verify Select+Left/Right and Select+Up/Down are true no-ops: no reading-font family/size setting changes, relayout, settings writes, or font-change feedback; verify Help omits both reading-font family and size shortcuts.
-- [ ] Recheck CLI-only `-page-count`, `-export`, and `-list-fonts` modes to confirm they remain independent of SDL reader startup and continue to work without an interactive document session.
-
 ### Build and performance
 
 - [ ] Build after the Phase 4 cleanup and latest backend/overlay changes.
+- [ ] Verify reader rotation 0°→180° and 90°→270° does not recreate framebuffers when logical dimensions are unchanged; verify quarter-turns recreate only when dimensions change.
+- [ ] Exercise framebuffer allocation failure during reader rotation and window resize (with fault injection if available); verify the previous framebuffer remains valid and no later render/resize path dereferences null resources.
 - [ ] Verify the per-page bounds cache on-device and compare spread/page-turn performance with the last known-good build.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
 - [ ] Verify TOC/Help selection and hold-repeat, menu navigation, panel resizing, and page-indicator/action-message expiry update only the overlay; confirm the PDF content render count and content-texture uploads remain unchanged during overlay-only updates. Verify an empty overlay causes no overlay texture upload or composition copy.

@@ -24,16 +24,6 @@ This file describes work that is still ahead. Completed features and implementat
 
 ## Phase 4 — Rendering and performance
 
-### Interactive document lifecycle cleanup — high priority
-
-- Make the interactive reader's document-lifecycle invariant explicit: `ErmReader_SDL_Main()` is entered only after one valid document has been opened successfully, and closing that document exits the reader. There is no interactive no-document or document-switching state.
-- Audit the entire project for interactive runtime logic that assumes the reader may be running without a document. Remove unreachable no-document fallbacks from controller handling, menus/options, TOC/help entry, rendering, and the SDL event loop; simplify document-dependent code around the invariant where safe.
-- In particular, reading-font family changes must only be available while a reflowable document is open. Do not retain a no-document path for preselecting a family for a future document, and do not expose font-family changes for fixed-layout documents (PDF, CBZ, CBR).
-- Keep null/error handling at genuine API and resource boundaries: CLI-only commands, document open/close and cleanup, backend entry points, failed allocations, and error recovery must remain safe. Do not remove defensive checks merely because the SDL reader has a valid document.
-- Review each candidate branch against actual call paths before removing it; distinguish unreachable UI states from legitimate failure and CLI paths. Record any intentionally retained no-document checks with their reason so future changes do not reintroduce obsolete interactive behaviour.
-- Add or update tests/verification notes for the invariant, including fixed-layout versus reflowable font shortcuts and document-close exit behaviour.
-
-
 ### Correctness and interaction
 
 - Verify the current page-turn entry rule across compatible spreads, incompatible fixed pairs, LTR/RTL, both spread orientations, and viewport edges. See [PENDING_TESTS.md](PENDING_TESTS.md).
@@ -46,13 +36,9 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Rendering invalidation and overlay work
 
-- Separate PDF-content invalidation from overlay-only invalidation. Page-indicator and action-message updates should redraw the UI and present the cached content framebuffer rather than rerasterising PDF pages.
-- Make the invalidation split testable: TOC and help hold-repeat ticks, page-indicator appearance and expiry, and action-message expiry must not trigger a PDF content render. Instrument or count content renders during these interactions when validating the change.
-- When the overlay is empty, skip the entire overlay path: do not clear its surface/texture, upload it, or issue the second `RenderCopyEx`. An upload-only skip still leaves avoidable per-frame work.
 - Avoid redundant full-frame memory passes. The background `SDL_FillRect` is overwritten by the white clear in `db_render` wherever a page covers the viewport; fill only uncovered margins/background regions. Do not clear the overlay every frame when it has no visible content.
 - Night mode currently adds a full-frame invert pass. Profile its cost and investigate integrating the effect into an existing render/composition pass or otherwise avoiding an additional full-frame memory traversal, without changing its visual result.
 - Prefer an accelerated SDL renderer when available, retain a reliable fallback, and compare accelerated/vsync and software/window-surface paths on target hardware. Log the selected renderer and make fallback behaviour explicit; software rendering may be substantially slower on constrained devices.
-- Avoid unnecessary framebuffer recreation. Compare the parity of reader rotation and display rotation when deciding whether dimensions actually change; a 0°→180° change does not require a differently sized framebuffer. Handle allocation failure without leaving a null framebuffer that later resize/render paths dereference; return the appropriate resize failure or retain the previous valid framebuffer.
 - Resolve TOC page destinations lazily to reduce the cost of opening large outlines. `db_outline_load` currently resolves every item's page destination up front; retain the destination URI and resolve it when the user selects the entry.
 - Consider a pre-rendered bitmap-font glyph atlas if overlay redraw profiling justifies it. This is lower priority while overlays are only redrawn on change, but a full TOC redraw can still issue many individual `SDL_FillRect` operations.
 
