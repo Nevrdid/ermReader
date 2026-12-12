@@ -22,8 +22,10 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | --- | --- |
 | D-pad | Scroll / navigate the table of contents |
 | A | Fit page to width / select TOC entry |
+| Select + Up | Increase reading font size (EPUB/TXT) |
+| Select + Down | Decrease reading font size (EPUB/TXT) |
 | Select + Left | Rotate clockwise |
-| Select + Right | Rotate anti-clockwise |
+| Select + Right | Rotate counter-clockwise |
 | X / Y | Zoom in / zoom out |
 | L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
 | L2 / R2 | Jump -10 / +10 pages (optional) |
@@ -33,7 +35,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Guide | Exit (optional) |
 | Select + B | Toggle night mode |
 | Select + X | Toggle cover-page offset (page 1 alone, then 2–3, 4–5, etc.) |
-| Select + L1 | Toggle dual-page mode |
+| Select + L1 | Cycle single-page → dual-page horizontal → dual-page vertical → single-page |
 | Select + R1 | Toggle right-to-left manga reading |
 
 Holding a D-pad direction repeats navigation after a 300 ms initial delay, then every 100 ms. Normal reading scrolls by 90% of the viewport by default, leaving a 10% overlap; use `-step=<fraction>` to override this. After reader-rotation mapping, Up turns to the previous document page and Down to the next at a page/spread edge, regardless of reading direction; Left/Right page progression follows LTR/RTL reading direction. Panning direction is unchanged. After the visible page or spread changes, a small page-number overlay appears for about 1.2 seconds. The TOC panel, page indicator and help panel follow the document's reader rotation.
@@ -88,7 +90,7 @@ ermReader is a focused adaptation of Florian Tobias Schandinat's [Green](https:/
 - The reader is deliberately single-document: launch `ermReader` again for another document rather than switching between several open documents. PDF, EPUB, TXT, CBZ, and CBR documents are supported. EPUB and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All five formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. ermReader currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
-- The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations; hold Select and press D-pad Up to toggle vertical stacking. Select+B remains the night-mode shortcut. Per-document position and view settings are restored on a later launch.
+- The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous spread for scrolling and zooming; zoom is anchored at the current viewport centre. Horizontal stacking is the default and remains horizontal from the user's viewing orientation at all reader rotations. Use Start → Options → Spread orientation to choose vertical stacking; Select+L1 cycles through single-page, dual-page horizontal, and dual-page vertical layouts. Select+B remains the night-mode shortcut. Select+Up/Down changes reading font size for EPUB and TXT; reading font family is changed in Start → Options. Per-document position and view settings are restored on a later launch.
 - Green's multi-document switching, interactive text-search workflow, direct page-entry workflow and legacy configuration/scheme system are not implemented in ermReader. Window size, fullscreen mode and MuPDF cache size can be set with command-line options.
 
 The original Green-derived files retain Florian Tobias Schandinat's copyright and GPL-3.0 notices. MuPDF is integrated as the rendering backend; see the licensing notes below and the `LICENSE` file for the terms applying to the combined application.
@@ -228,7 +230,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. The in-reader Options panel (Start → Options) exposes these reader settings alongside page rotation and fit mode; use Up/Down to select a setting, Left/Right or A to change it, and B/Start to return to the main menu. Spread orientation and cover-page offset are available only while dual-page mode is enabled. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
+Global preferences (night mode, right-to-left reading, dual-page mode, spread orientation, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. The in-reader Options panel (Start → Options) exposes these reader settings, reading font family for EPUB/TXT, and page fit; page rotation is assigned to Select+Left/Right; use Up/Down to select a setting, Left/Right or A to change it, and B/Start to return to the main menu. Spread orientation and cover-page offset are available only while dual-page mode is enabled. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings only: D-pad directions always follow reader orientation, and L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 
