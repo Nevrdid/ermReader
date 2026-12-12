@@ -193,6 +193,7 @@ static const char	*g_help_lines[] = {
 #define HELP_SECTION_COUNT 6
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
+static bool g_help_font_family_available = false;
 
 static int HelpSectionForLine(int line)
 {
@@ -209,6 +210,10 @@ static int HelpSectionForLine(int line)
 static int HelpLineIsVisible(int line)
 {
 	int i, section = -1;
+	/* Font-family shortcuts are meaningful only for reflowable documents. */
+	if (!g_help_font_family_available
+		&& (line == 4 || line == 5 || line == 19 || line == 20))
+		return 0;
 	for (i = line; i >= 0; i--)
 	{
 		section = HelpSectionForLine(i);
@@ -3086,6 +3091,7 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 		return ERMREADER_EXIT_OPEN_ERROR;
 	}
 
+	g_help_font_family_available = db_is_reflowable(rtd->doc->doc);
 	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
 		? rtd->gui_font_size : 21;
 	
