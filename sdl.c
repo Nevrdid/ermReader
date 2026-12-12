@@ -716,7 +716,7 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 			&& g_cached_ui_hash == hash) {
 			rendered = g_cached_ui_surface;
 			result = 0;
-		} else if (doc) {
+		} else {
 			result = db_render_ui_text(doc, text_width, display->h,
 				items, count, &rgba, &stride);
 			if (result == 0 && rgba) {
@@ -965,9 +965,6 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 	
 	FreeTOC( g_toc );
 	g_toc = NULL;
-	if (!ErmReader_IsDocValid( rtd))
-		return;
-	
 	n = db_outline_load( rtd->doc->doc, &items );
 	g_toc = calloc( 1, sizeof( *g_toc ) );
 	if (!g_toc)
@@ -2964,7 +2961,7 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 /* Apply Select+button shortcuts directly from controller input. */
 static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
-	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
 
 	switch (button)
@@ -2977,8 +2974,7 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_X:
 			rtd->cover_page_offset = !rtd->cover_page_offset;
-			if (doc)
-				doc->xoffset = doc->yoffset = 0;
+			doc->xoffset = doc->yoffset = 0;
 			ShowActionMessage(rtd->cover_page_offset
 				? "Cover-page offset ON" : "Cover-page offset OFF");
 			ErmReader_SaveSettings(rtd);
@@ -2986,25 +2982,19 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			if (db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
+			if (db_is_reflowable(doc->doc)
+				&& db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
 				const char *family = db_get_reading_font();
 				char message[80];
 				if (family) {
 					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
 					ErmReader_SaveSettings(rtd);
 				}
-				if (doc && db_is_reflowable(doc->doc)) {
-					if (LayoutDocumentForViewport(rtd, display) == 0)
-						snprintf(message, sizeof(message), "Font: %.68s",
-							family ? family : "Default");
-					else
-						snprintf(message, sizeof(message), "Font change failed");
-				} else {
+				if (LayoutDocumentForViewport(rtd, display) == 0)
 					snprintf(message, sizeof(message), "Font: %.68s",
 						family ? family : "Default");
-				}
-				/* Queue feedback after the live-document relayout and request a
-				 * frame even when the document is fixed-layout. */
+				else
+					snprintf(message, sizeof(message), "Font change failed");
 				ShowActionMessage(message);
 				*flags |= FLAG_RENDER;
 			}
@@ -3042,11 +3032,9 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			rtd->side_by_side = !rtd->side_by_side;
 			ShowActionMessage(rtd->side_by_side ? "Dual-page mode ON" : "Dual-page mode OFF");
-			if (doc) {
-				doc->xoffset = doc->yoffset = 0;
-				if (LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
-			}
+			doc->xoffset = doc->yoffset = 0;
+			if (LayoutDocumentForViewport(rtd, display))
+				*flags |= FLAG_QUIT;
 			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
