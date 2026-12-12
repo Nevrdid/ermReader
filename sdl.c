@@ -148,11 +148,11 @@ static const char	*g_help_lines[] = {
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
 	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
-	"Hotkey         Tap: table of contents / hold: reader shortcuts", 
+	"Select         Open table of contents",
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
-	"Reader shortcuts (hold Hotkey in reading view)",
+	"Combo shortcuts (Hotkey: Select)",
 	"",
 	"Hotkey+Up      Increase reading font size",
 	"Hotkey+Down    Decrease reading font size",
@@ -202,7 +202,7 @@ static int HelpSectionForLine(int line)
 {
 	const char *title = g_help_lines[line];
 	if (!strcmp(title, "Game controller controls")) return 0;
-	if (!strcmp(title, "Reader shortcuts")) return 1;
+	if (!strcmp(title, "Combo shortcuts (Hotkey: Select)")) return 1;
 	if (!strcmp(title, "Reading behaviour")) return 2;
 	if (!strcmp(title, "In document TOC")) return 3;
 	if (!strcmp(title, "Optional controls")) return 4;
