@@ -1022,9 +1022,6 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 
 static void	EnsureTOC( ErmReader_RTD *rtd )
 {
-	if (!ErmReader_IsDocValid( rtd))
-		return;
-	
 	if (!g_toc)
 		BuildTOC( rtd );
 	return;
@@ -1286,7 +1283,7 @@ static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags
 {
 	ErmReader_Document	*doc;
 	
-	if (!node || node->page < 0 || !ErmReader_IsDocValid( rtd))
+	if (!node || node->page < 0)
 		return 0;
 	
 	doc = rtd->doc;
@@ -1326,8 +1323,6 @@ static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 	int zoomed = 0;
 	char message[32];
 
-	if (!ErmReader_IsDocValid(rtd))
-		return 0;
 	if (button == SDL_CONTROLLER_BUTTON_X)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
@@ -1366,7 +1361,7 @@ static int IsDpadButton(Uint8 button)
 /* Convert SDL GameController button IDs into the reader's logical controls. */
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
-	int rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
+	int rotation = rtd->doc->rotation & 3;
 	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
 	int dpad_rotation = g_select_button_held ? face_rotation : rotation;
 
@@ -2225,7 +2220,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	float layout_w, layout_h;
 	int page, count;
 
-	if (!ErmReader_IsDocValid(rtd) || !display)
+	if (!display)
 		return 0;
 	doc = rtd->doc;
 	layout_w = display->w * 0.75f;
@@ -2276,9 +2271,8 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
  
 static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bool render_overlay )
 {
-	ErmReader_Document *doc;
+	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display;
-	SDL_Rect rect;
 	int rotation;
 
 	*failed_page = -1;
@@ -2287,9 +2281,8 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 	if (!display)
 		return -1;
 
-	if (render_content && ErmReader_IsDocValid(rtd))
+	if (render_content)
 	{
-		doc = rtd->doc;
 		rotation = doc->rotation & 3;
 		if (rotation != g_reader_rotation)
 		{
@@ -2319,27 +2312,15 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
 			(void)RenderLogicalPDFPage(rtd, display, failed_page);
 	}
-	else if (render_content)
-	{
-		rect.x = rect.y = 0;
-		rect.w = display->w;
-		rect.h = display->h;
-		if (rtd->night)
-			SDL_FillRect(display, &rect, SDL_MapRGB(display->format, 0x10, 0x10, 0x10));
-		else
-			SDL_FillRect(display, &rect, SDL_MapRGB(display->format,
-				rtd->c_background.r, rtd->c_background.g, rtd->c_background.b));
-	}
 
-
-	if (render_content && ErmReader_IsDocValid(rtd) && g_page_indicator_pending)
+	if (render_content && g_page_indicator_pending)
 	{
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
 	if (render_overlay && g_overlay_fb)
 	{
-		bool page_indicator_visible = ErmReader_IsDocValid(rtd) && g_state == NORMAL
+		bool page_indicator_visible = g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
 		bool action_message_visible = g_state == NORMAL && g_action_message[0]
@@ -2354,8 +2335,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		{
 			SDL_FillRect(g_overlay_fb, NULL,
 				SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
-			if (ErmReader_IsDocValid(rtd))
-				RenderTOC(g_overlay_fb, rtd);
+			RenderTOC(g_overlay_fb, rtd);
 			RenderHelp(g_overlay_fb, rtd);
 			if (g_state == MAIN_MENU)
 				RenderMainMenu(g_overlay_fb);
@@ -2365,7 +2345,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
 			if (action_message_visible)
 				RenderActionMessage(g_overlay_fb);
-			FlushUIText(g_overlay_fb, ErmReader_IsDocValid(rtd) ? rtd->doc->doc : NULL);
+			FlushUIText(g_overlay_fb, doc->doc);
 		}
 	}
 	Present(render_content, render_overlay);
@@ -2656,7 +2636,7 @@ static void RenderMainMenu(SDL_Surface *display)
 
 static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = rtd->doc;
 	SDL_Rect panel, border;
 	int panel_w = display->w * 3 / 5;
 	int panel_h = GuiScale(500);
@@ -2685,16 +2665,11 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	values[2] = rtd->side_by_side ? "On" : "Off";
 	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
 	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	if (doc) {
-		snprintf(rotation, sizeof(rotation), "%d degrees",
-			(doc->rotation & 3) * 90);
-		values[5] = rotation;
-		values[6] = doc->fit_method == HEIGHT ? "Height"
-			: doc->fit_method == PAGE ? "Page" : "Width";
-	} else {
-		values[5] = "Unavailable";
-		values[6] = "Unavailable";
-	}
+	snprintf(rotation, sizeof(rotation), "%d degrees",
+		(doc->rotation & 3) * 90);
+	values[5] = rotation;
+	values[6] = doc->fit_method == HEIGHT ? "Height"
+		: doc->fit_method == PAGE ? "Page" : "Width";
 	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
 	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
 
@@ -2761,7 +2736,7 @@ static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fl
 
 static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
-	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
 	int direction = 0;
 
@@ -2796,43 +2771,35 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 		case 1:
 			rtd->right_to_left = !rtd->right_to_left;
-			if (doc) {
-				if (rtd->side_by_side && doc->page_count > 1)
-					doc->xoffset = doc->yoffset = 0;
-				else
-					SetLogicalPageStart(rtd, display);
-			}
+			if (rtd->side_by_side && doc->page_count > 1)
+				doc->xoffset = doc->yoffset = 0;
+			else
+				SetLogicalPageStart(rtd, display);
 			break;
 		case 2:
 			rtd->side_by_side = !rtd->side_by_side;
-			if (doc) {
-				doc->xoffset = doc->yoffset = 0;
-				if (LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
-			}
+			doc->xoffset = doc->yoffset = 0;
+			if (LayoutDocumentForViewport(rtd, display))
+				*flags |= FLAG_QUIT;
 			break;
 		case 3:
 			if (!rtd->side_by_side) break;
 			rtd->spread_vertical = !rtd->spread_vertical;
-			if (doc) {
-				doc->xoffset = doc->yoffset = 0;
-				if (LayoutDocumentForViewport(rtd, display))
-					*flags |= FLAG_QUIT;
-			}
+			doc->xoffset = doc->yoffset = 0;
+			if (LayoutDocumentForViewport(rtd, display))
+				*flags |= FLAG_QUIT;
 			break;
 		case 4:
 			if (!rtd->side_by_side) break;
 			rtd->cover_page_offset = !rtd->cover_page_offset;
-			if (doc) doc->xoffset = doc->yoffset = 0;
+			doc->xoffset = doc->yoffset = 0;
 			break;
 		case 5:
-			if (!doc) break;
 			if (direction > 0) ErmReader_RotateRight(doc);
 			else ErmReader_RotateLeft(doc);
 			doc->xoffset = doc->yoffset = 0;
 			break;
 		case 6:
-			if (!doc) break;
 			if (direction > 0)
 				doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
 					: doc->fit_method == HEIGHT ? PAGE : WIDTH;
@@ -2932,9 +2899,6 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 		return NORMAL;
 	}
 	
-	if (!ErmReader_IsDocValid( rtd))
-		return NORMAL;
-	
 	g_help_active = false;
 	EnsureTOC( rtd );
 	CollapseTOCBranches(g_toc);
@@ -2946,12 +2910,8 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 
 static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags, int allow_page_turn)
 {
-	ErmReader_Document *doc = ErmReader_IsDocValid(rtd) ? rtd->doc : NULL;
+	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
-
-	if (!doc)
-		return button == SDL_CONTROLLER_BUTTON_START
-			? OpenTOCPanel(rtd, flags) : NORMAL;
 
 	switch (button)
 	{
@@ -3051,7 +3011,7 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-			if (doc) {
+			{
 				int delta = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1;
 				rtd->reading_font_size += delta;
 				if (rtd->reading_font_size < 8) rtd->reading_font_size = 8;
@@ -3072,13 +3032,10 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
 			rtd->right_to_left = !rtd->right_to_left;
 			ShowActionMessage(rtd->right_to_left ? "Manga mode" : "Regular mode");
-			if (doc)
-			{
-				if (rtd->side_by_side && doc->page_count > 1)
-					doc->xoffset = doc->yoffset = 0;
-				else
-					SetLogicalPageStart(rtd, display);
-			}
+			if (rtd->side_by_side && doc->page_count > 1)
+				doc->xoffset = doc->yoffset = 0;
+			else
+				SetLogicalPageStart(rtd, display);
 			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
@@ -3156,7 +3113,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		SDL_DisplayMode dm;
 
 		g_display_rotation = rtd->display_rotation & 3;
-		g_reader_rotation = ErmReader_IsDocValid(rtd) ? (rtd->doc->rotation & 3) : 0;
+		g_reader_rotation = rtd->doc->rotation & 3;
 		if (rtd->flags & ERMREADER_FULLSCREEN)
 			wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 		if (SDL_GetDesktopDisplayMode( 0, &dm ) == 0)
@@ -3207,19 +3164,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		return ERMREADER_EXIT_RENDER;
 	}
 	
-	if (ErmReader_IsDocValid( rtd))
-	{
-		state_snapshot = *rtd->doc;
-		g_page_indicator_page = rtd->doc->page_cur;
-	}
-	else
-		memset( &state_snapshot, 0, sizeof( state_snapshot ) );
+	state_snapshot = *rtd->doc;
+	g_page_indicator_page = rtd->doc->page_cur;
 	
 	do
 	{
 		if ((flags & FLAG_QUIT))
 			break;
-		if (ErmReader_IsDocValid( rtd) && !DocumentStateEqual( &state_snapshot, rtd->doc ))
+		if (!DocumentStateEqual( &state_snapshot, rtd->doc ))
 		{
 			state_snapshot = *rtd->doc;
 			state_dirty = true;
@@ -3229,8 +3181,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		 * idle. Continuous SDL input must not starve state saving or navigation. */
 		if (state_dirty && SDL_TICKS_PASSED( SDL_GetTicks(), state_save_at ))
 		{
-			if (ErmReader_IsDocValid( rtd))
-				ErmReader_SaveDocumentState( rtd->doc );
+			ErmReader_SaveDocumentState( rtd->doc );
 			state_dirty = false;
 		}
 		if (g_zoom_button >= 0 && !g_select_button_held
@@ -3280,7 +3231,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			g_action_message[0] = '\0';
 			if (g_state == NORMAL) flags |= FLAG_OVERLAY;
 		}
-		if (ErmReader_IsDocValid(rtd) && rtd->doc->page_cur != g_page_indicator_page)
+		if (rtd->doc->page_cur != g_page_indicator_page)
 		{
 			g_page_indicator_page = rtd->doc->page_cur;
 			g_page_indicator_pending = 1;
@@ -3290,7 +3241,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			bool render_content = (flags & FLAG_RENDER) != 0;
 			bool render_overlay = render_content || (flags & FLAG_OVERLAY) != 0;
-			int failed_page = rtd->doc ? rtd->doc->page_cur : 0;
+			int failed_page = rtd->doc->page_cur;
 			if (Render( rtd, &failed_page, render_content, render_overlay ))
 			{
 				if (!g_has_presented_frame && !g_rendered_content_this_frame)
@@ -3498,7 +3449,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						bool left = event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
 						bool *held = left ? &g_l2_held : &g_r2_held;
 						bool down = event.caxis.value > 16000;
-						if (down && !*held && !g_select_button_held && g_state == NORMAL && ErmReader_IsDocValid( rtd ))
+						if (down && !*held && !g_select_button_held && g_state == NORMAL)
 						{
 							int delta = LogicalShoulderPageDelta(rtd, left, 10);
 							SkipPages(rtd->doc, rtd, delta, &flags);
