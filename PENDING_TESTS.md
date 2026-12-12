@@ -25,7 +25,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
 - [ ] Verify `face_buttons_rotate` defaults to `0`, is saved as `1` after a launch with `-face-button-rotation`, and is restored on the next launch; verify `-face-button-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-face-button-rotation` and `-face-button-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
-- [ ] Verify Select+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Select is not held.
+- [ ] Verify Hotkey+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Select is not held.
 
 ### SDL controller mappings
 
@@ -37,16 +37,16 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Controller input consistency
 
-- [ ] Verify X/Y short-press zoom, hold-repeat timing, and release behaviour; pressing Select cancels pending zoom without a delayed repeat.
+- [ ] Verify X/Y short-press zoom, hold-repeat timing, and release behaviour; pressing Hotkey cancels pending zoom without a delayed repeat.
 - [ ] While X/Y is held, open the TOC or Help; verify pending zoom is cancelled and does not resume when the overlay closes.
 - [ ] Verify L1/R1 are previous/next at 0° and 90°, next/previous at 180° and 270°, independent of face-button rotation; verify RTL reverses each mapping.
 
-- [ ] Verify D-pad scrolling/navigation and Hotkey+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled.
-- [ ] Verify ABXY and Select+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
+- [ ] Verify D-pad scrolling/navigation and Hotkey+D-pad chords follow reader orientation at all four rotations with face-button rotation both disabled and enabled; hotkey chords must suppress the paired button's normal action and any held-repeat.
+- [ ] Verify ABXY and Hotkey+ABXY bindings stay physical with face-button rotation disabled and rotate with it enabled.
 
 ### Exit binding
 
-- [ ] Verify standalone B exits the reader from normal reading but closes TOC and Help; A selects a TOC entry and does not dismiss Help; Select+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
+- [ ] Verify standalone B exits the reader from normal reading but closes TOC and Help; A selects a TOC entry and does not dismiss Help; Hotkey+B still toggles night mode while reading; Start still opens/closes the TOC; and Guide remains an optional exit control.
 
 ### Table of contents
 
@@ -98,7 +98,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify near-matching fixed-layout pages pair when their rendered stacked-axis dimensions differ by up to 24 pixels, while larger mismatches remain unpaired; test horizontal and vertical spreads, cover offset, and zoom changes.
 - [ ] Verify Select+L1 cycles single-page → dual-page horizontal → dual-page vertical → single-page, resets spread offsets, updates the layout, and persists the final mode across launches.
 - [ ] Verify Help selection begins scrolling when the selected row reaches approximately 75% of the viewport height at minimum, default, and maximum GUI font sizes; verify scrolling remains reversible and never clips the selected row.
-- [ ] Verify Hotkey+D-pad Left/Right rotates the page counter-clockwise/clockwise at all reader rotations; normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
+- [ ] Verify Hotkey+D-pad Left rotates clockwise and Right rotates counter-clockwise at all reader rotations; while Hotkey is held, D-pad and L1/R1 inputs perform only their shortcut (no normal scrolling or page turn); normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
 - [ ] Verify TOC/Help selection and hold-repeat, menu navigation, panel resizing, and page-indicator/action-message expiry update only the overlay; confirm the PDF content render count and content-texture uploads remain unchanged during overlay-only updates. Verify an empty overlay causes no overlay texture upload or composition copy.
 - [ ] Verify X/Y zoom displays the current zoom percentage in the action overlay for single pages and dual-page spreads; confirm held-repeat updates the percentage, and no message is shown when zoom is clamped at either limit.
