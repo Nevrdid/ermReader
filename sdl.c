@@ -54,7 +54,7 @@
 #define FLAG_RENDER	0x0002
 #define FLAG_OVERLAY	0x0004
 
-/* SDL's mapped Back/Select control is the reader's hold-to-use hotkey. */
+/* SDL's mapped Back control is the reader's hold-to-use hotkey. */
 #define READER_HOTKEY_BUTTON SDL_CONTROLLER_BUTTON_BACK
 
 
@@ -90,7 +90,7 @@ static TOCEntry	*g_toc_entries = NULL;
 static int	g_toc_count = 0, g_toc_sel = 0;
 static bool	g_toc_active = false;
 
-/* Tap the configured hotkey button for the TOC; hold it for reader shortcuts. */
+/* Tap the reader hotkey for the TOC; hold it for reader shortcuts. */
 static bool	g_hotkey_button_held = false;
 static bool	g_hotkey_chord_used = false;
 /* Face-button zoom repeats while held; a short press still zooms once. */
@@ -3004,8 +3004,8 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 	return NORMAL;
 }
 
-/* Apply Select+button shortcuts directly from controller input. */
-static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
+/* Apply hotkey+button shortcuts directly from controller input. */
+static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
@@ -3430,7 +3430,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 							ListNavStop();
 							StopHeldZoom();
 							g_hotkey_chord_used = true;
-							if (g_state == NORMAL) SelectChord( rtd, button, &flags );
+							if (g_state == NORMAL) HotkeyChord( rtd, button, &flags );
 							else if (g_state == TOC) g_state = TOCInput( rtd, button, &flags );
 							else if (g_state == HELP) g_state = HelpInput( rtd, button, &flags );
 							else if (g_state == MAIN_MENU) g_state = MainMenuInput(rtd, button, &flags);
