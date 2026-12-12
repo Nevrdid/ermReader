@@ -3015,16 +3015,15 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+			if (db_is_reflowable(doc->doc))
 			{
 				int delta = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1;
 				rtd->reading_font_size += delta;
 				if (rtd->reading_font_size < 8) rtd->reading_font_size = 8;
 				if (rtd->reading_font_size > 32) rtd->reading_font_size = 32;
-				if (db_is_reflowable(doc->doc)) {
-					if (LayoutDocumentForViewport(rtd, display))
-						*flags |= FLAG_QUIT;
-					*flags |= FLAG_RENDER;
-				}
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+				*flags |= FLAG_RENDER;
 				{
 					char message[96];
 					snprintf(message, sizeof(message), "Font size: %d pt", rtd->reading_font_size);
