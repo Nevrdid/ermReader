@@ -212,7 +212,7 @@ static int HelpSectionForLine(int line)
 static int HelpLineIsVisible(int line)
 {
 	int i, section = -1;
-	/* Reading-font size and family shortcuts are meaningful only for reflowable documents. */
+	/* Reading-font size shortcuts are meaningful only for reflowable documents. */
 	if (!g_help_font_family_available
 		&& (line == HELP_LINE_HOTKEY_FONT_SIZE_INCREASE
 			|| line == HELP_LINE_HOTKEY_FONT_SIZE_DECREASE))
