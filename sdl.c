@@ -1319,24 +1319,36 @@ static void	ListNavStart( Uint8 button )
 
 static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
 static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
+static void ShowActionMessage(const char *message);
 
 static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
+	int zoomed = 0;
+	char message[32];
+
 	if (!ErmReader_IsDocValid(rtd))
 		return 0;
 	if (button == SDL_CONTROLLER_BUTTON_X)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			return ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
-		return ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
+		else
+			zoomed = ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
 	}
-	if (button == SDL_CONTROLLER_BUTTON_Y)
+	else if (button == SDL_CONTROLLER_BUTTON_Y)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			return ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
-		return ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
+		else
+			zoomed = ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
 	}
-	return 0;
+	if (zoomed)
+	{
+		snprintf(message, sizeof(message), "Zoom: %d%%",
+			(int)(rtd->doc->finescale * 100.0 + 0.5));
+		ShowActionMessage(message);
+	}
+	return zoomed;
 }
 
 static void StopHeldZoom(void){
