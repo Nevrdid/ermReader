@@ -2316,7 +2316,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			int ow, oh, logical_w, logical_h;
 			if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) != 0)
 			{
-				fprintf(stderr, "ermReader: cannot query renderer size during rotation: %s\\n",
+				fprintf(stderr, "ermReader: cannot query renderer size during rotation: %s\n",
 					SDL_GetError());
 				*failed_page = doc->page_cur;
 				return -1;
@@ -2328,7 +2328,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			{
 				if (CreateFramebuffer(logical_w, logical_h) != 0)
 				{
-					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\\n",
+					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
 						SDL_GetError());
 					*failed_page = doc->page_cur;
 					return -1;
