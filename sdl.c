@@ -1859,7 +1859,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     }
     /* Pairing is based on the unzoomed fit geometry, so zooming cannot make
      * pages unexpectedly join or split. Compare the stacked-axis dimensions
-     * in rendered pixels, allowing small PDF-box rounding differences. */
+     * in rendered pixels, allowing modest differences in page-box dimensions. */
     if (db_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
         || db_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
         return 0;
