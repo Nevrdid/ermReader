@@ -1042,6 +1042,10 @@ int db_render(db_doc *d, int page, float scale, int night,
 	}
 	if (ensure_page(d, page))
 		return -1;
+	/* A display-list cache hit does not load page geometry. Restore the
+	 * requested page's bounds before building its render transform. */
+	if (ensure_bounds(d, page, NULL))
+		return -1;
 	ctx = d->ctx;
 	ctm = make_ctm(d, scale, &W, &H);
 	if (x < 0 || y < 0 || x + w > W || y + h > H)
@@ -1114,6 +1118,9 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	/* Remove an abandoned temporary file from an earlier interrupted export. */
 	unlink(part);
 	if (ensure_page(d, page))
+		return DB_EXPORT_RENDER_FAILED;
+	/* As in db_render, a cache hit may leave bounds set to another page. */
+	if (ensure_bounds(d, page, NULL))
 		return DB_EXPORT_RENDER_FAILED;
 	ctx = d->ctx;
 	sx = (float)max_w / (d->bounds.x1 - d->bounds.x0);
