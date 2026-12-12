@@ -84,6 +84,8 @@ typedef struct {
 } ErmReader_RTD;
 
 db_open_result ErmReader_Open(ErmReader_RTD *rtd, const char *filename, char *message, size_t message_size);
+/* Interactive reader requires a successfully opened document.
+ * Closing it ends the reader session. */
 int ErmReader_SDL_Main(ErmReader_RTD *rtd);
 void ErmReader_Close(ErmReader_RTD *rtd);
 void ErmReader_SaveAllLastPages(ErmReader_RTD *rtd);

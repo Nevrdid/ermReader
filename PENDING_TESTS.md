@@ -88,6 +88,14 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify action-feedback messages expire while idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the current build.
 
+### Interactive document lifecycle cleanup
+
+- [ ] Verify a direct `ErmReader_SDL_Main()` call with a null/unopened runtime context returns `ERMREADER_EXIT_OPEN_ERROR` before SDL initialization.
+- [ ] Build and launch with EPUB, TXT, PDF, CBZ, and CBR documents; verify the interactive reader starts only after a successful open and never enters a blank/no-document state. Exit through B and the Main Menu Exit item; verify the document closes and the reader terminates cleanly.
+- [ ] With EPUB and TXT open, verify Select+Left/Right changes the reading-font family and Select+Up/Down changes reading-font size; both relayout the document and persist the settings. Verify Help lists these shortcuts.
+- [ ] With PDF, CBZ, and CBR open, verify Select+Left/Right and Select+Up/Down are true no-ops: no reading-font family/size setting changes, relayout, settings writes, or font-change feedback; verify Help omits both reading-font family and size shortcuts.
+- [ ] Recheck CLI-only `-page-count`, `-export`, and `-list-fonts` modes to confirm they remain independent of SDL reader startup and continue to work without an interactive document session.
+
 ### Build and performance
 
 - [ ] Build after the Phase 4 cleanup and latest backend/overlay changes.
