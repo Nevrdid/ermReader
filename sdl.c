@@ -140,8 +140,8 @@ static const char	*g_help_lines[] = {
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
 	"A              Cycle fit: width / height / page; select TOC entry",
-	"Select+Left    Previous reading font",
-	"Select+Right   Next reading font",
+	"Select+Left    Rotate page counter-clockwise",
+	"Select+Right   Rotate page clockwise",
 	"X / Y          Zoom in / zoom out",
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
@@ -155,11 +155,11 @@ static const char	*g_help_lines[] = {
 	"",
 	"Hotkey+Up      Increase reading font size",
 	"Hotkey+Down    Decrease reading font size",
-	"Hotkey+Left    Previous reading font",
-	"Hotkey+Right   Next reading font",
+	"Hotkey+Left    Rotate page counter-clockwise",
+	"Hotkey+Right   Rotate page clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
-	"Hotkey+L1      Toggle dual-page mode",
+	"Hotkey+L1      Cycle single / dual horizontal / dual vertical",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
 	"Reading behaviour",
@@ -167,7 +167,7 @@ static const char	*g_help_lines[] = {
 	"Hold D-pad to repeat scrolling",
 	"Default scroll step: 90% of viewport",
 	"Page/spread number appears briefly after navigation",
-	"Dual-page mode pairs consecutive pages where possible",
+	"Dual-page mode pairs consecutive pages with similar dimensions",
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
 	"Rotate the reader to match the handheld orientation",
 	"",
@@ -1629,7 +1629,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
     int *vertical);
 
-#define LOGICAL_SPREAD_DIMENSION_TOLERANCE 2
+#define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
 #define LOGICAL_PAGE_EDGE_TOLERANCE 8
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
@@ -2504,8 +2504,10 @@ static void HelpStepSelection(int dir, int height)
 {
 	int count = HelpVisibleLineCount();
 	int visible = (height - GuiScale(88)) / GuiScale(36);
+	int anchor = ((height * 3 / 4) - GuiScale(80)) / GuiScale(36);
 	int max_scroll;
 	if (visible < 1) visible = 1;
+	if (anchor < 1) anchor = 1;
 	if (dir > 0 && g_help_selected < count - 1)
 		g_help_selected++;
 	else if (dir < 0 && g_help_selected > 0)
@@ -2513,8 +2515,8 @@ static void HelpStepSelection(int dir, int height)
 	max_scroll = count > visible ? count - visible : 0;
 	if (g_help_selected < g_help_scroll)
 		g_help_scroll = g_help_selected;
-	else if (g_help_selected >= g_help_scroll + visible)
-		g_help_scroll = g_help_selected - visible + 1;
+	else if (g_help_selected >= g_help_scroll + anchor)
+		g_help_scroll = g_help_selected - anchor + 1;
 	if (g_help_scroll > max_scroll)
 		g_help_scroll = max_scroll;
 }
@@ -2569,7 +2571,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
-	int visible, i, max_scroll, panel_extent, count;
+	int visible, i, max_scroll, panel_extent, count, anchor;
 	if (!g_help_active)
 		return;
 
@@ -2586,13 +2588,15 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
 	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
 	if (visible < 1) visible = 1;
+	anchor = ((display->h * 3 / 4) - y0) / visual_line_h;
+	if (anchor < 1) anchor = 1;
 	count = HelpVisibleLineCount();
 	max_scroll = count > visible ? count - visible : 0;
 	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
 	if (g_help_selected >= count) g_help_selected = count ? count - 1 : 0;
 	if (g_help_selected < g_help_scroll) g_help_scroll = g_help_selected;
-	if (g_help_selected >= g_help_scroll + visible)
-		g_help_scroll = g_help_selected - visible + 1;
+	if (g_help_selected >= g_help_scroll + anchor)
+		g_help_scroll = g_help_selected - anchor + 1;
 
 	for (i = 0; i < visible && g_help_scroll + i < count; i++)
 	{
@@ -2680,10 +2684,10 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int x, y;
 	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[10][96], rotation[32], gui_size[24];
+	char row_text[10][96], gui_size[24], reading_font[128];
 	const char *labels[10] = {
 		"Night mode", "Reading direction", "Dual-page mode",
-		"Spread orientation", "Cover-page offset", "Page rotation",
+		"Spread orientation", "Cover-page offset", "Reading font family",
 		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
 	};
 	const char *values[10];
@@ -2697,6 +2701,11 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
 	values[9] = gui_size;
+	snprintf(reading_font, sizeof(reading_font), "%s",
+		db_is_reflowable(doc->doc)
+			? (db_get_reading_font() ? db_get_reading_font() : "Default")
+			: "Not available");
+	values[5] = reading_font;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
@@ -2725,7 +2734,8 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
 	for (i = 0; i < 10; i++) {
 		int item_y = row_y + i * row_gap;
-		int disabled = (i == 3 || i == 4) && !rtd->side_by_side;
+		int disabled = ((i == 3 || i == 4) && !rtd->side_by_side)
+			|| (i == 5 && !db_is_reflowable(doc->doc));
 		Uint8 color = disabled ? 0x70 : 0xD8;
 		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
 			labels[i], values[i]);
@@ -2832,9 +2842,14 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			doc->xoffset = doc->yoffset = 0;
 			break;
 		case 5:
-			if (direction > 0) ErmReader_RotateRight(doc);
-			else ErmReader_RotateLeft(doc);
-			doc->xoffset = doc->yoffset = 0;
+			if (!db_is_reflowable(doc->doc)) break;
+			if (db_cycle_reading_font(direction) == 0) {
+				const char *family = db_get_reading_font();
+				if (family)
+					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
+				if (LayoutDocumentForViewport(rtd, display))
+					*flags |= FLAG_QUIT;
+			}
 			break;
 		case 6:
 			if (direction > 0)
@@ -2862,7 +2877,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (g_options_selection == 5 || g_options_selection == 6)
+	if (g_options_selection == 6)
 		ErmReader_SaveDocumentState(doc);
 	if (g_options_selection <= 6)
 		*flags |= FLAG_RENDER;
@@ -3022,20 +3037,17 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			if (db_is_reflowable(doc->doc)
-				&& db_cycle_reading_font(button == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? -1 : 1) == 0) {
-				const char *family = db_get_reading_font();
-				char message[80];
-				if (family) {
-					snprintf(rtd->reading_font, sizeof(rtd->reading_font), "%s", family);
-					ErmReader_SaveSettings(rtd);
-				}
-				if (LayoutDocumentForViewport(rtd, display) == 0)
-					snprintf(message, sizeof(message), "Font: %.68s",
-						family ? family : "Default");
-				else
-					snprintf(message, sizeof(message), "Font change failed");
-				ShowActionMessage(message);
+			if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+				ErmReader_RotateLeft(doc);
+			else
+				ErmReader_RotateRight(doc);
+			doc->xoffset = doc->yoffset = 0;
+			if (LayoutDocumentForViewport(rtd, display))
+				*flags |= FLAG_QUIT;
+			else {
+				ErmReader_SaveDocumentState(doc);
+				ShowActionMessage((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+					? "Rotation: counter-clockwise" : "Rotation: clockwise");
 				*flags |= FLAG_RENDER;
 			}
 			break;
@@ -3069,8 +3081,18 @@ static void SelectChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			rtd->side_by_side = !rtd->side_by_side;
-			ShowActionMessage(rtd->side_by_side ? "Dual-page mode ON" : "Dual-page mode OFF");
+			if (!rtd->side_by_side) {
+				rtd->side_by_side = 1;
+				rtd->spread_vertical = false;
+				ShowActionMessage("Dual-page horizontal");
+			} else if (!rtd->spread_vertical) {
+				rtd->spread_vertical = true;
+				ShowActionMessage("Dual-page vertical");
+			} else {
+				rtd->side_by_side = 0;
+				rtd->spread_vertical = false;
+				ShowActionMessage("Single-page mode");
+			}
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
