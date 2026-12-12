@@ -191,6 +191,10 @@ static const char	*g_help_lines[] = {
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
 #define HELP_SECTION_COUNT 6
+#define HELP_LINE_FONT_PREVIOUS 4
+#define HELP_LINE_FONT_NEXT 5
+#define HELP_LINE_HOTKEY_FONT_PREVIOUS 19
+#define HELP_LINE_HOTKEY_FONT_NEXT 20
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
 static int g_help_selected = 0;
 static bool g_help_font_family_available = false;
@@ -212,7 +216,9 @@ static int HelpLineIsVisible(int line)
 	int i, section = -1;
 	/* Font-family shortcuts are meaningful only for reflowable documents. */
 	if (!g_help_font_family_available
-		&& (line == 4 || line == 5 || line == 19 || line == 20))
+		&& (line == HELP_LINE_FONT_PREVIOUS || line == HELP_LINE_FONT_NEXT
+			|| line == HELP_LINE_HOTKEY_FONT_PREVIOUS
+			|| line == HELP_LINE_HOTKEY_FONT_NEXT))
 		return 0;
 	for (i = line; i >= 0; i--)
 	{
@@ -3072,7 +3078,8 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 		&& a->finescale == b->finescale;
 }
 
-	int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
+
+int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 {
 	SDL_GameController	*controller = NULL;
 	SDL_Surface	*display;
