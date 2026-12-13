@@ -1219,6 +1219,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
+	int footer_h = GuiScale(40);
 	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
 	Uint8 er, eg, eb;
 
@@ -1255,8 +1256,9 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	y0 += row_step;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
-	max_lines = (origin_y + content_h - y0) / visual_line_h;
-	if (max_lines <= 0) return;
+	/* Reserve a footer row for the panel's controller hints. */
+	max_lines = (origin_y + content_h - footer_h - y0) / visual_line_h;
+	if (max_lines < 0) max_lines = 0;
 
 	if (g_toc_count <= 0)
 	{
@@ -1307,6 +1309,9 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 					row, er, eg, eb);
 		}
 	}
+
+	DrawUtf8(display, x0, content_h - GuiScale(30), content_w - 2 * pad,
+		line_h, "A: select  Y: find  B: close", 0x80, 0x80, 0x90);
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -2609,10 +2614,10 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
 	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
-		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
+		"Controls", 0xFF, 0xFF, 0xCC);
 	DrawUtf8(display, x0, GuiScale(44), panel_extent - GuiScale(8), line_h,
-		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
-	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
+		"L1: widen   R1: narrow", 0x80, 0x80, 0x90);
+	visible = (display->h - y0 - GuiScale(48)) / visual_line_h;
 	if (visible < 1) visible = 1;
 	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
 	if (anchor < 1) anchor = 1;
@@ -2658,8 +2663,12 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		}
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel.x + panel_extent - GuiScale(88), display->h - GuiScale(36), GuiScale(80),
-			line_h, "more", 0x80, 0x80, 0x90);
+		DrawUtf8(display, panel.x + panel_extent - GuiScale(88),
+			display->h - GuiScale(72), GuiScale(80), line_h,
+			"more", 0x80, 0x80, 0x90);
+	DrawUtf8(display, x0, display->h - GuiScale(30), panel_extent - GuiScale(8),
+		line_h, "Up/Down: select  Left/Right: fold  B/Start: close",
+		0x80, 0x80, 0x90);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
