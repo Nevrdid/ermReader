@@ -64,13 +64,12 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
 - [ ] Verify the default 20% viewport scroll step feels consistent on vertical and horizontal panning; confirm held-repeat continues in smaller increments and `-step=<fraction>` overrides the default.
 - [ ] Verify horizontal dual-page spreads remain side-by-side while vertical scrolling crosses consecutive spreads; check RTL visual order and both cover-offset states.
-- [ ] Verify vertical dual-page spreads stack both pages and scrolling crosses the lower page into the next spread without jumps or incorrect active-page indicators.
 - [ ] Verify incompatible fixed-layout pairs and odd final pages remain separate virtual stops with the expected scale; verify later compatible pairs are still grouped.
 - [ ] Verify horizontal D-pad panning still works on pages/spreads wider than the viewport and does not unexpectedly turn pages.
 - [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
 - [ ] Verify L1/R1 and L2/R2 enter at the requested top corner in LTR and RTL: next page top-left in LTR / top-right in RTL; previous page top-right in LTR / top-left in RTL. Repeat at all four reader rotations to confirm rotation-aware page progression is unchanged.
-- [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal and vertical layouts.
-- [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
+- [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal layout.
+- [ ] Verify saved page/offset restoration after exit and relaunch in single-page and dual-page horizontal modes.
 - [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Use a document with a broken or invalid middle page; verify continuous geometry still builds, the failed page shows its placeholder, and scrolling can continue to later pages.
@@ -97,17 +96,17 @@ A code review or commit is not a build/device test. Record failures only while t
 
 ### Page-turn positioning and adaptive spreads
 
-- [ ] Verify the page-turn entry rule for compatible spreads in horizontal and vertical layouts, forward/backward turns, LTR/RTL, and viewport edges. Select the page with the most top-right-centred position in LTR (with the reading-side equivalent in RTL), then enter at its top reading-side corner.
+- [ ] Verify the page-turn entry rule for compatible spreads in horizontal layout, forward/backward turns, LTR/RTL, and viewport edges. Select the page with the most top-right-centred position in LTR (with the reading-side equivalent in RTL), then enter at its top reading-side corner.
 - [ ] For incompatible fixed pairs, verify each page is a separate stop and uses the single-page entry path.
 - [ ] Confirm the partner page remains reachable by panning when a compatible spread initially extends outside the viewport.
 - [ ] In single-page RTL, verify horizontal arrival side follows the direction of the key pressed.
-- [ ] Complete the dual-page zoom-anchor matrix across compatible horizontal/vertical spreads, different pan positions, and viewport edges, including differing non-stacking dimensions.
-- [ ] Test an odd-page document's unpaired final page in horizontal and vertical layouts, all fit modes, zoom/pan, LTR/RTL, and after page skipping.
-- [ ] Verify fixed pairing slots in both modes: default 1–2, 3–4, etc.; cover-offset 2–3, 4–5, etc. Page 1 must remain a single page in cover-offset mode. Incompatible stacking-axis dimensions must split a pair without re-pairing across slots; later compatible pairs remain paired.
+- [ ] Complete the dual-page zoom-anchor matrix across compatible horizontal spreads, different pan positions, and viewport edges, including differing non-stacking dimensions.
+- [ ] Test an odd-page document's unpaired final page in horizontal layout, all fit modes, zoom/pan, LTR/RTL, and after page skipping.
+- [ ] Verify fixed horizontal pairing slots: default 1–2, 3–4, etc.; cover-offset 2–3, 4–5, etc. Page 1 must remain a single page in cover-offset mode. Incompatible stacking-axis dimensions must split a pair without re-pairing across slots; later compatible pairs remain paired.
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode uses one unpaired virtual spread slot at the normal dual-page scale.
 - [ ] Test paired/unpaired transitions with D-pad and shoulder controls in LTR and RTL.
-- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance in both spread orientations and single-page mode.
+- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance in horizontal spread and single-page modes.
 
 ### UI feedback and rotation
 
@@ -124,7 +123,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify the per-page bounds cache on-device and compare spread/page-turn performance with the last known-good build.
 - [ ] Alternate rendering both pages of a dual-page EPUB spread with differing page bounds; verify each render uses its own page dimensions after both cold and warm display-list cache hits, and that no `render rectangle is outside the page bounds` placeholder appears. Repeat after navigating away and back.
 - [ ] Verify near-matching fixed-layout pages pair when their rendered stacked-axis dimensions differ by up to 24 pixels, while larger mismatches remain unpaired; test horizontal and vertical spreads, cover offset, and zoom changes.
-- [ ] Verify Hotkey+L1 cycles single-page → dual-page horizontal → dual-page vertical → single-page, resets spread offsets, updates the layout, and persists the final mode across launches.
+- [ ] Verify Hotkey+L1 toggles between single-page and dual-page horizontal, resets spread offsets, updates the layout, and persists the final mode across launches.
 - [ ] Verify Help selection begins scrolling when the selected row reaches approximately 75% of the viewport height at minimum, default, and maximum GUI font sizes; verify scrolling remains reversible and never clips the selected row.
 - [ ] Verify Hotkey+D-pad Left rotates clockwise and Right rotates counter-clockwise at all reader rotations; while Hotkey is held, D-pad and L1/R1 inputs perform only their shortcut (no normal scrolling or page turn); normal D-pad navigation remains scrolling, and reading font family can be changed and persisted from Options for reflowable documents only.
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
@@ -166,9 +165,9 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
-- [ ] Repeat saved-position restoration with dual-page mode enabled, including both horizontal and vertical spread layouts; verify the restored position is not displaced by the temporary A4 pagination.
-- [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode and spread orientation; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
-- [ ] On EPUB and TXT, toggle single-page / dual-page horizontal / dual-page vertical repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
+- [ ] Repeat saved-position restoration with dual-page mode enabled, using horizontal spreads; verify the restored position is not displaced by the temporary A4 pagination.
+- [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
+- [ ] On EPUB and TXT, toggle single-page / dual-page horizontal repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.
