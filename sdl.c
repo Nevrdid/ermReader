@@ -162,6 +162,7 @@ static int GuiScale(int value)
 
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
+static bool g_memory_first_frame_reported = false;
 static int	g_help_scroll = 0;
 
 static const char	*g_help_lines[] = {
@@ -752,6 +753,22 @@ static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
 static SDL_Surface *g_cached_ui_surface;
 static unsigned long long g_cached_ui_hash;
 static int g_cached_ui_width, g_cached_ui_height, g_cached_ui_count;
+
+static size_t ReaderEstimatedMemoryBytes(void)
+{
+	size_t bytes = 0;
+	if (g_fb) bytes += (size_t)g_fb->pitch * (size_t)g_fb->h;
+	if (g_overlay_fb) bytes += (size_t)g_overlay_fb->pitch * (size_t)g_overlay_fb->h;
+	/* Texture storage is renderer-owned; this estimates pixel storage only. */
+	if (g_fb) bytes += (size_t)g_fb->w * (size_t)g_fb->h * 4u;
+	if (g_overlay_fb) bytes += (size_t)g_overlay_fb->w * (size_t)g_overlay_fb->h * 4u;
+	if (g_cached_ui_surface)
+		bytes += (size_t)g_cached_ui_surface->pitch * (size_t)g_cached_ui_surface->h;
+	if (g_continuous_pages)
+		bytes += (size_t)g_continuous_page_count * sizeof(*g_continuous_pages);
+	return bytes;
+}
+
 
 static unsigned long long UIHashBytes(unsigned long long hash, const void *data, size_t length)
 {
@@ -2546,6 +2563,7 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 	snprintf(g_continuous_reading_font, sizeof(g_continuous_reading_font),
 		"%s", rtd->reading_font);
 	g_continuous_scroll_initialized = false;
+	db_memory_report(doc->doc, "continuous-geometry-built", ReaderEstimatedMemoryBytes());
 	return 0;
 }
 
@@ -2819,6 +2837,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			/* A half-turn changes orientation, not the logical framebuffer size. */
 			if (logical_w != display->w || logical_h != display->h)
 			{
+				db_memory_report(doc->doc, "before-framebuffer-resize", ReaderEstimatedMemoryBytes());
 				if (CreateFramebuffer(logical_w, logical_h) != 0)
 				{
 					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
@@ -2827,6 +2846,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 					return -1;
 				}
 				display = DrawSurface();
+				db_memory_report(doc->doc, "after-framebuffer-resize", ReaderEstimatedMemoryBytes());
 			}
 			g_reader_rotation = rotation;
 			if (LayoutDocumentForViewport(rtd, display))
@@ -3853,6 +3873,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			/* Render may recreate the logical framebuffer after a reader rotation. */
 			display = DrawSurface();
 			g_has_presented_frame = true;
+			if (!g_memory_first_frame_reported) {
+				db_memory_report(rtd->doc->doc, "first-frame-rendered", ReaderEstimatedMemoryBytes());
+				g_memory_first_frame_reported = true;
+			}
 			flags &= (unsigned short)~(FLAG_RENDER | FLAG_OVERLAY);
 		}
 		
