@@ -434,6 +434,29 @@ static int memory_diagnostics_enabled(void)
 	return value && *value && strcmp(value, "0") != 0;
 }
 
+static void memory_report_store(fz_context *ctx, const char *name)
+{
+	fz_output *out = NULL;
+	if (!ctx)
+		return;
+	fz_var(out);
+	fz_try(ctx)
+	{
+		out = fz_stderr(ctx);
+		fz_write_printf(ctx, out, "ermReader MuPDF %s store contents:\n", name);
+		fz_debug_store(ctx, out);
+	}
+	fz_always(ctx)
+	{
+		fz_drop_output(ctx, out);
+	}
+	fz_catch(ctx)
+	{
+		fprintf(stderr, "ermReader: could not inspect MuPDF %s store: %s\n",
+			name, fz_caught_message(ctx));
+	}
+}
+
 void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
 {
 	FILE *status;
@@ -470,6 +493,10 @@ void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
 		tag ? tag : "checkpoint", rss, anon, file, hwm, data,
 		g_store >> 20, metadata >> 10, lists, DB_DISPLAY_LIST_CACHE_SIZE,
 		app_estimated_bytes >> 10);
+	if (d)
+		memory_report_store(d->ctx, "document");
+	if (g_ui_ctx)
+		memory_report_store(g_ui_ctx, "UI");
 }
 
 void db_configure(size_t store_bytes, int aa_bits)
