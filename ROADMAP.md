@@ -36,7 +36,6 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Rendering invalidation and overlay work
 
-- Avoid redundant full-frame memory passes. The background `SDL_FillRect` is overwritten by the white clear in `db_render` wherever a page covers the viewport; fill only uncovered margins/background regions. Do not clear the overlay every frame when it has no visible content.
 - Night mode currently adds a full-frame invert pass. Profile its cost and investigate integrating the effect into an existing render/composition pass or otherwise avoiding an additional full-frame memory traversal, without changing its visual result.
 - Prefer an accelerated SDL renderer when available and retain SDL's software renderer as a reliable fallback. Compare accelerated and software renderer performance on target hardware; log the selected renderer and make fallback behaviour explicit.
 - Consider a pre-rendered bitmap-font glyph atlas if overlay redraw profiling justifies it. This is lower priority while overlays are only redrawn on change, but a full TOC redraw can still issue many individual `SDL_FillRect` operations.
