@@ -62,6 +62,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the continuous-scrolling branch natively and with the AArch64/ARMHF target toolchains.
 - [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
+- [ ] Verify the default 20% viewport scroll step feels consistent on vertical and horizontal panning; confirm held-repeat continues in smaller increments and `-step=<fraction>` overrides the default.
 - [ ] Verify horizontal dual-page spreads remain side-by-side while vertical scrolling crosses consecutive spreads; check RTL visual order and both cover-offset states.
 - [ ] Verify vertical dual-page spreads stack both pages and scrolling crosses the lower page into the next spread without jumps or incorrect active-page indicators.
 - [ ] Verify incompatible fixed-layout pairs and odd final pages remain separate virtual stops with the expected scale; verify later compatible pairs are still grouped.
