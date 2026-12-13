@@ -32,6 +32,8 @@ typedef struct {
 	int level;
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
+/* Opt-in diagnostics when ERMREADER_MEMORY_DIAGNOSTICS=1. */
+void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes);
 /* Select a built-in reading family (serif, sans-serif, monospace) or a readable
  * external font file. May be changed at runtime; the active MuPDF context is updated. */
 int db_configure_font(const char *font);
