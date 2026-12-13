@@ -2146,16 +2146,25 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	{
 		int w, h;
 		*scale = LogicalPDFPageScale(rtd, display);
-		if (!db_device_size(doc->doc, page, (float)*scale, &w, &h))
+		if (db_device_size(doc->doc, page, (float)*scale, &w, &h))
 		{
-			pages[0] = page; pages[1] = -1;
-			widths[0] = w; heights[0] = h;
-			widths[1] = heights[1] = 0;
-			*count = 1;
-			*spread_w = w; *spread_h = h;
-			*vertical = 0;
-			result = 1;
+			/* Keep a failed page in the document flow. Its normal render path
+			 * will show the page-error placeholder, but geometry must not make
+			 * one malformed page prevent every other page from being read. */
+			double page_w, page_h;
+			ErmReader_PageSize(doc, page, &page_w, &page_h);
+			w = (int)ceil(page_w * *scale);
+			h = (int)ceil(page_h * *scale);
+			if (w < 1) w = 1;
+			if (h < 1) h = 1;
 		}
+		pages[0] = page; pages[1] = -1;
+		widths[0] = w; heights[0] = h;
+		widths[1] = heights[1] = 0;
+		*count = 1;
+		*spread_w = w; *spread_h = h;
+		*vertical = 0;
+		result = 1;
 	}
 	doc->page_cur = saved_page;
 	return result;
