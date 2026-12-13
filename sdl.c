@@ -1221,7 +1221,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
 	int footer_h = GuiScale(40);
 	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
-	int footer_line_h = GuiScale(20);
+	int footer_y;
 	char footer[96];
 	Uint8 er, eg, eb;
 
@@ -1317,8 +1317,11 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 		snprintf(footer, sizeof(footer), "A select  Y find  B back  L1/R1 width");
 	else
 		snprintf(footer, sizeof(footer), "A: select  Y: find  B: back  L1/R1: width");
-	DrawUtf8(display, x0, content_h - GuiScale(28), content_w - 2 * pad,
-		footer_line_h, footer, 0x80, 0x80, 0x90);
+	/* DrawUtf8/QueueUIText uses MuPDF CSS Y coordinates (3/4 of
+	 * framebuffer pixels), unlike SDL panel geometry above. */
+	footer_y = ((content_h - GuiScale(36)) * 3 + 2) / 4;
+	QueueUIText(display, x0, footer_y, content_w - 2 * pad,
+		GuiScale(20), GuiScale(14), footer, 0xA0, 0xA0, 0xB0);
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -2610,7 +2613,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count, anchor;
-	int footer_h = GuiScale(40), footer_line_h = GuiScale(20);
+	int footer_h = GuiScale(40), footer_y;
 	char footer[96];
 	if (!g_help_active)
 		return;
@@ -2676,9 +2679,12 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	if (panel_extent < display->w / 2)
 		snprintf(footer, sizeof(footer), "D-pad nav/fold  L1/R1 width  B back");
 	else
-		snprintf(footer, sizeof(footer), "Up/Down: select  Left/Right: fold  L1/R1: width  B: back");
-	DrawUtf8(display, x0, display->h - GuiScale(28), panel_extent - GuiScale(8),
-		footer_line_h, footer, 0x80, 0x80, 0x90);
+		snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
+	/* Match the TOC footer: MuPDF text Y is in CSS coordinates, not
+	 * framebuffer pixels. Keep the compact hint in one line. */
+	footer_y = ((display->h - GuiScale(36)) * 3 + 2) / 4;
+	QueueUIText(display, x0, footer_y, panel_extent - GuiScale(8),
+		GuiScale(20), GuiScale(14), footer, 0xA0, 0xA0, 0xB0);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
