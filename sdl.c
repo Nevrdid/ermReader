@@ -1693,7 +1693,7 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return rtd->right_to_left;
 }
 
-/* Shoulder navigation follows the reader's vertical orientation and
+/* Shoulder navigation follows reader rotation and
  * reading direction. D-pad input is reserved for continuous scrolling. */
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 {
@@ -1710,8 +1710,7 @@ static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 }
 
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
-    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
-    int *vertical);
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh);
 
 #define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
 
@@ -1721,7 +1720,7 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 {
     ErmReader_Document *doc = rtd->doc;
     double page_w, page_h, fit_w, fit_h, base_scale;
-    int lp, rp, lw, lh, rw, rh, vertical;
+    int lp, rp, lw, lh, rw, rh;
 
     if (rtd->side_by_side && doc->page_count > 0) {
         if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
@@ -1730,13 +1729,8 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
         ErmReader_PageSize(doc, doc->page_cur, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
             return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
-        if (0) {
-            fit_w = page_w;
-            fit_h = page_h * 2.0;
-        } else {
-            fit_w = page_w * 2.0;
-            fit_h = page_h;
-        }
+        fit_w = page_w * 2.0;
+        fit_h = page_h;
         switch (doc->fit_method) {
             case NATURAL: base_scale = 1.0; break;
             case WIDTH: base_scale = display->w / fit_w; break;
@@ -1828,7 +1822,7 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 }
 /* Logical-coordinate facing-page geometry. The stack preference is kept
  * unchanged across reader rotations: horizontal remains side-by-side and
- * vertical remains top-and-bottom from the user's viewing orientation. */
+ * pages remain side-by-side from the user's viewing orientation. */
 static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	int page, int x1, int y1, int x2)
 {
@@ -1852,8 +1846,7 @@ static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 }
 
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
-    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
-    )
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh)
 {
     ErmReader_Document *doc = rtd->doc;
     double lpage_w, lpage_h, rpage_w, rpage_h, fit_w, fit_h;
@@ -1988,13 +1981,13 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
     ErmReader_Document *doc = rtd->doc;
     int current_start = doc->page_cur;
     int current_end = doc->page_cur;
-    int lp, rp, lw, lh, rw, rh, vertical, target_page;
+    int lp, rp, lw, lh, rw, rh, target_page;
     double scale;
 
     if (!page_delta)
         return 0;
     if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
     {
         current_start = lp < rp ? lp : rp;
         current_end = lp > rp ? lp : rp;
@@ -2009,7 +2002,7 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
 static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, spread_w, max_x;
+    int lp, rp, lw, lh, rw, rh, spread_w, max_x;
     int dx = 0, old_x, proposed_x, step;
     double scale;
 
@@ -2019,10 +2012,10 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
         default: return 0;
     }
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
         return ScrollLogicalPDFPage(rtd, display, button);
 
-    spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
+    spread_w = lw + rw;
     max_x = spread_w > display->w ? spread_w - display->w : 0;
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
@@ -2039,14 +2032,14 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
 static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, old_w, old_h, new_w, new_h, max_x, max_y;
+    int lp, rp, lw, lh, rw, rh, old_w, old_h, new_w, new_h, max_x, max_y;
     double scale, old_scale, old_fs = doc->finescale, anchor_x, anchor_y;
     int old_x = doc->xoffset, old_y = doc->yoffset;
     if (!GetLogicalSpreadMetrics(rtd, display, &old_scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
         return ZoomLogicalPDFPage(rtd, display, factor);
-    old_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    old_h = vertical ? lh + rh : (lh > rh ? lh : rh);
+    old_w = lw + rw;
+    old_h = lh > rh ? lh : rh;
     anchor_x = old_x + display->w / 2.0
         - (old_w < display->w ? (display->w - old_w) / 2.0 : 0);
     anchor_y = old_y + display->h / 2.0
@@ -2056,15 +2049,15 @@ static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double
     if (doc->finescale > 20.0) doc->finescale = 20.0;
     if (doc->finescale == old_fs) return 0;
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) {
+        &lw, &lh, &rw, &rh)) {
         doc->finescale = old_fs; return 0;
     }
     /* The anchor is measured in old spread pixels; convert it to the new
      * scale before deriving offsets, otherwise zoom shifts the viewed point. */
     anchor_x *= scale / old_scale;
     anchor_y *= scale / old_scale;
-    new_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    new_h = vertical ? lh + rh : (lh > rh ? lh : rh);
+    new_w = lw + rw;
+    new_h = lh > rh ? lh : rh;
     doc->xoffset = (int)(anchor_x - display->w / 2.0
         + (new_w < display->w ? (display->w - new_w) / 2.0 : 0) + 0.5);
     doc->yoffset = (int)(anchor_y - display->h / 2.0
@@ -2460,7 +2453,7 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 		int lp, rp, lw, lh, rw, rh;
 		double scale;
 		if (GetLogicalSpreadMetrics(rtd, display, &scale,
-			&lp, &rp, &lw, &lh, &rw, &rh, &vertical)) {
+			&lp, &rp, &lw, &lh, &rw, &rh)) {
 			first = lp < rp ? lp : rp;
 			last = lp > rp ? lp : rp;
 		}
@@ -3482,11 +3475,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				{
 					if (rtd->side_by_side && rtd->doc->page_count > 1)
 					{
-						int lp, rp, lw, lh, rw, rh, vertical, group_end;
+						int lp, rp, lw, lh, rw, rh, group_end;
 						double scale;
 						group_end = rtd->doc->page_cur;
 						if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
-							&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
+							&lp, &rp, &lw, &lh, &rw, &rh))
 							group_end = lp > rp ? lp : rp;
 						if (failed_page > group_end) group_end = failed_page;
 						if (group_end + 1 < rtd->doc->page_count)
