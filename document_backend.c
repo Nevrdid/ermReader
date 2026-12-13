@@ -448,7 +448,10 @@ static void memory_report_store(fz_context *ctx, const char *name)
 	}
 	fz_always(ctx)
 	{
-		fz_drop_output(ctx, out);
+		if (out) {
+			fz_close_output(ctx, out);
+			fz_drop_output(ctx, out);
+		}
 	}
 	fz_catch(ctx)
 	{
@@ -462,6 +465,8 @@ void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
 	FILE *status;
 	char line[256];
 	unsigned long rss = 0, hwm = 0, anon = 0, file = 0, data = 0;
+	unsigned long pss = 0, private_clean = 0, private_dirty = 0;
+	unsigned long shared_clean = 0, shared_dirty = 0, swap = 0;
 	size_t metadata = 0;
 	int lists = 0, i;
 
@@ -479,6 +484,21 @@ void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
 		}
 		fclose(status);
 	}
+	{
+		FILE *rollup = fopen("/proc/self/smaps_rollup", "r");
+		if (rollup) {
+			while (fgets(line, sizeof(line), rollup)) {
+				unsigned long value;
+				if (sscanf(line, "Pss: %lu kB", &value) == 1) pss = value;
+				else if (sscanf(line, "Private_Clean: %lu kB", &value) == 1) private_clean = value;
+				else if (sscanf(line, "Private_Dirty: %lu kB", &value) == 1) private_dirty = value;
+				else if (sscanf(line, "Shared_Clean: %lu kB", &value) == 1) shared_clean = value;
+				else if (sscanf(line, "Shared_Dirty: %lu kB", &value) == 1) shared_dirty = value;
+				else if (sscanf(line, "Swap: %lu kB", &value) == 1) swap = value;
+			}
+			fclose(rollup);
+		}
+	}
 	if (d) {
 		metadata = sizeof(*d)
 			+ (size_t)d->page_count * (2u * sizeof(unsigned char)
@@ -488,9 +508,12 @@ void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
 	}
 	fprintf(stderr,
 		"ermReader memory [%s]: RSS=%lu KiB (anon=%lu file=%lu) HWM=%lu KiB data=%lu KiB; "
+		"PSS=%lu KiB private=%lu KiB (clean=%lu dirty=%lu) shared=%lu KiB (clean=%lu dirty=%lu) swap=%lu KiB; "
 		"MuPDF store limit=%zu MiB/context x2, backend metadata~%zu KiB, "
-		"display-lists=%d/%d, app surfaces/text/geometry estimate~%zu KiB\n",
+		"display-lists=%d/%d, app surfaces/text/geometry estimate~%zu KiB\\n",
 		tag ? tag : "checkpoint", rss, anon, file, hwm, data,
+		pss, private_clean + private_dirty, private_clean, private_dirty,
+		shared_clean + shared_dirty, shared_clean, shared_dirty, swap,
 		g_store >> 20, metadata >> 10, lists, DB_DISPLAY_LIST_CACHE_SIZE,
 		app_estimated_bytes >> 10);
 	if (d)
@@ -514,6 +537,7 @@ static fz_context *ctx_acquire(void)
 		fz_context *c = fz_new_context(NULL, NULL, g_store);
 		fz_context *ui;
 		if (!c) return NULL;
+		db_memory_report(NULL, "mupdf-document-context-created", 0);
 		fz_try(c)
 		{
 			fz_register_document_handlers(c);
@@ -525,6 +549,7 @@ static fz_context *ctx_acquire(void)
 			fz_drop_context(c);
 			return NULL;
 		}
+		db_memory_report(NULL, "mupdf-document-context-initialized", 0);
 		ui = fz_new_context(NULL, NULL, g_store);
 		if (!ui) {
 			fz_drop_context(c);
@@ -543,6 +568,7 @@ static fz_context *ctx_acquire(void)
 		}
 		g_ctx = c;
 		g_ui_ctx = ui;
+		db_memory_report(NULL, "mupdf-contexts-ready", 0);
 	}
 	g_refs++;
 	return g_ctx;
@@ -663,6 +689,7 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 			return DB_OPEN_NOT_FOUND;
 		return DB_OPEN_IO_ERROR;
 	}
+	db_memory_report(NULL, "before-mupdf-context-creation", 0);
 	ctx = ctx_acquire();
 	if (!ctx)
 	{
@@ -687,6 +714,7 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 	fz_try(ctx)
 	{
 		d->doc = fz_open_document(ctx, p);
+		db_memory_report(d, "after-fz-open-document", 0);
 		if (fz_needs_password(ctx, d->doc))
 		{
 			password_required = 1;
@@ -694,9 +722,12 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 		}
 		d->reflowable = fz_is_document_reflowable(ctx, d->doc);
 		/* Reflowable documents need an initial layout before page counting. */
-		if (d->reflowable)
+		if (d->reflowable) {
 			fz_layout_document(ctx, d->doc, 595, 842, 12);
+			db_memory_report(d, "after-initial-epub-layout", 0);
+		}
 		d->page_count = fz_count_pages(ctx, d->doc);
+		db_memory_report(d, "after-page-count", 0);
 		if (d->page_count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
 		d->page_errors = calloc((size_t)d->page_count, 1);
@@ -709,6 +740,7 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 			tracking_alloc_failed = 1;
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 		}
+		db_memory_report(d, "after-backend-metadata-allocation", 0);
 	}
 	fz_catch(ctx)
 	{
