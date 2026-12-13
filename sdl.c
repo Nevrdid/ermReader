@@ -145,6 +145,8 @@ static int g_continuous_fit_method = -1;
 static double g_continuous_finescale = -1.0;
 static int g_continuous_spread_mode = -1, g_continuous_spread_vertical = -1;
 static int g_continuous_cover_offset = -1, g_continuous_rtl = -1;
+static int g_continuous_reading_font_size = -1;
+static char g_continuous_reading_font[128] = "";
 
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
@@ -2472,7 +2474,9 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 		|| g_continuous_spread_mode != rtd->side_by_side
 		|| g_continuous_spread_vertical != rtd->spread_vertical
 		|| g_continuous_cover_offset != rtd->cover_page_offset
-		|| g_continuous_rtl != rtd->right_to_left;
+		|| g_continuous_rtl != rtd->right_to_left
+		|| g_continuous_reading_font_size != rtd->reading_font_size
+		|| strcmp(g_continuous_reading_font, rtd->reading_font) != 0;
 
 	if (!changed)
 		return 0;
@@ -2538,6 +2542,9 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 	g_continuous_spread_vertical = rtd->spread_vertical;
 	g_continuous_cover_offset = rtd->cover_page_offset;
 	g_continuous_rtl = rtd->right_to_left;
+	g_continuous_reading_font_size = rtd->reading_font_size;
+	snprintf(g_continuous_reading_font, sizeof(g_continuous_reading_font),
+		"%s", rtd->reading_font);
 	g_continuous_scroll_initialized = false;
 	return 0;
 }
@@ -2567,8 +2574,8 @@ static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *disp
 			|| page == doc->page_count - 1)
 		{
 			active_page = page;
-			local_y = g_continuous_scroll_y > top
-				? g_continuous_scroll_y - top : 0.0;
+			local_y = g_continuous_scroll_y > g->document_y
+				? g_continuous_scroll_y - g->document_y : 0.0;
 			break;
 		}
 	}
@@ -2577,7 +2584,8 @@ static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *disp
 	if (rtd->side_by_side && active_page > 0)
 	{
 		ContinuousPageGeometry *g = &g_continuous_pages[active_page];
-		if (g->document_y == g_continuous_pages[active_page - 1].document_y)
+		if (g->document_y == g_continuous_pages[active_page - 1].document_y
+			&& g->y_in_spread == g_continuous_pages[active_page - 1].y_in_spread)
 			active_page--;
 	}
 	doc->page_cur = active_page;
@@ -2597,7 +2605,7 @@ static void EnsureContinuousScrollPosition(ErmReader_RTD *rtd, SDL_Surface *disp
 		if (page < 0) page = 0;
 		if (page >= doc->page_count) page = doc->page_count - 1;
 		g_continuous_scroll_y = g_continuous_pages[page].document_y
-			+ g_continuous_pages[page].y_in_spread + doc->yoffset;
+			+ doc->yoffset;
 		g_continuous_scroll_initialized = true;
 	}
 	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
@@ -2769,6 +2777,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		doc->page_cur = page;
 		doc->xoffset = 0;
 		doc->yoffset = 0;
+		InvalidateContinuousGeometry();
 
 		/* Reflowable destinations change page number after pagination changes.
 		 * Rebuild only an already-created TOC and preserve its visibility. */
@@ -4075,6 +4084,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	}	while (!(flags&FLAG_QUIT));
 	
 	ErmReader_SaveAllLastPages( rtd );
+	InvalidateContinuousGeometry();
 	if (controller) SDL_GameControllerClose( controller );
 	DestroyFramebuffer();
 	if (g_renderer)
