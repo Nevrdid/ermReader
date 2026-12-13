@@ -1694,17 +1694,18 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
-/* Shoulder navigation follows the reader's rotation and RTL progression.
- * D-pad input is reserved for continuous vertical scrolling and horizontal panning. */
+/* Shoulder navigation follows the reader's vertical orientation and
+ * reading direction. D-pad input is reserved for continuous scrolling. */
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 {
 	int rotation = rtd->doc->rotation & 3;
 	int delta = left ? -count : count;
 
-	/* L/R swap at 90 and 180 degrees. RTL reverses them only at 0 and 180. */
-	if (rotation == 1 || rotation == 2)
+	/* L1/R1 keep their normal progression at 0/90 degrees and swap at
+	 * 180/270 degrees. Manga reading reverses the progression at every angle. */
+	if (rotation >= 2)
 		delta = -delta;
-	if (rtd->right_to_left && (rotation == 0 || rotation == 2))
+	if (rtd->right_to_left)
 		delta = -delta;
 	return delta;
 }
