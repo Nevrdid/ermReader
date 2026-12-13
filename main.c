@@ -38,7 +38,7 @@ const char	*help_text =
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"
-"    -step=<fraction>            scroll step as a fraction of the viewport (default: 0.9)\n"
+"    -step=<fraction>            scroll step as a fraction of the viewport (default: 0.2)\n"
 "    -zoomstep=<fraction>        zoom increment as a fraction (default: 1/5)\n"
 "    -rotation=<degrees>         initial reader rotation: 0, 90, 180 or 270\n"
 "    -display-rotation=<degrees> rotate the complete display: 0, 90, 180 or 270\n"
@@ -138,7 +138,18 @@ static int PrintPageCount( const char *document )
 		fprintf( stderr, "ermReader: %s\n", log_message );
 		return OpenExitCode( result );
 	}
-	printf( "%d\n", db_page_count( doc ) );
+	{
+		int count = db_count_pages(doc);
+		if (count < 0) {
+			snprintf(log_message, sizeof(log_message), "Cannot count pages in '%s': %s",
+				document, db_error_message(doc));
+			db_close(doc);
+			ErmReader_LogMessage(log_message);
+			fprintf(stderr, "ermReader: %s\n", log_message);
+			return ERMREADER_EXIT_OPEN_ERROR;
+		}
+		printf("%d\n", count);
+	}
 	db_close( doc );
 	return 0;
 }
@@ -158,10 +169,16 @@ static int ExportImage( const char *document, const char *out, int page, int max
 			document, message[0] ? message : "unknown error" );
 		rc = OpenExitCode( result );
 	}
-	else if (page > db_page_count( doc ))
+	else if (db_count_pages(doc) < 0)
 	{
-		snprintf( log_message, sizeof( log_message ), "'%s' has %d page(s); page %d was requested",
-			document, db_page_count( doc ), page );
+		snprintf(log_message, sizeof(log_message), "Cannot count pages in '%s': %s",
+			document, db_error_message(doc));
+		rc = ERMREADER_EXIT_OPEN_ERROR;
+	}
+	else if (page > db_page_count(doc))
+	{
+		snprintf(log_message, sizeof(log_message), "'%s' has %d page(s); page %d was requested",
+			document, db_page_count(doc), page);
 		rc = ERMREADER_EXIT_USAGE;
 	}
 	else
@@ -203,7 +220,7 @@ int	main( int argc, char *argv[] )
 	rtd.c_background.b = 0xFF;
 	rtd.c_background.a = 0xFF;
 	rtd.fit_method = WIDTH;
-	rtd.step = 0.9;
+	rtd.step = 0.2;
 	rtd.zoomstep = 1.2;	/* ~20% per zoom click */
 	rtd.side_by_side = 0;
 	rtd.toc_panel_width = 60;

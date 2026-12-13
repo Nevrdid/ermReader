@@ -123,6 +123,31 @@ static Uint32	g_action_message_until = 0;
 /* SDL presents the logical content framebuffer with one final transform. */
 static int	g_reader_rotation = 0;
 
+/* Continuous document-space vertical scrolling. The viewport framebuffer
+ * remains screen-sized; page geometry is cached independently of raster data. */
+typedef struct {
+	int page_w, page_h;
+	int spread_w, spread_h;
+	int x_in_spread, y_in_spread;
+	double scale;
+	double document_y;
+} ContinuousPageGeometry;
+
+static ContinuousPageGeometry *g_continuous_pages = NULL;
+static int g_continuous_page_count = 0;
+static double g_continuous_document_height = 0.0;
+static double g_continuous_scroll_y = 0.0;
+static bool g_continuous_scroll_initialized = false;
+static int g_continuous_anchor_page = -1;
+static int g_continuous_view_w = 0, g_continuous_view_h = 0;
+static int g_continuous_rotation = -1;
+static int g_continuous_fit_method = -1;
+static double g_continuous_finescale = -1.0;
+static int g_continuous_spread_mode = -1, g_continuous_spread_vertical = -1;
+static int g_continuous_cover_offset = -1, g_continuous_rtl = -1;
+static int g_continuous_reading_font_size = -1;
+static char g_continuous_reading_font[128] = "";
+
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
 static int g_options_selection = 0;
@@ -167,7 +192,7 @@ static const char	*g_help_lines[] = {
 	"Reading behaviour",
 	"",
 	"Hold D-pad to repeat scrolling",
-	"Default scroll step: 90% of viewport",
+	"Default scroll step: 20% of viewport",
 	"Page/spread number appears briefly after navigation",
 	"Dual-page mode pairs consecutive pages with similar dimensions",
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
@@ -336,6 +361,7 @@ static void	DestroyFramebuffer( void )
 
 /* (Re)create the framebuffer and its textures; 0 on success.
  * Keep the current set alive until every replacement resource is ready. */
+
 static int	CreateFramebuffer( int w, int h )
 {
 	SDL_Surface *fb = NULL, *overlay_fb = NULL;
@@ -1668,49 +1694,20 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
-/* L1/R1 and L2/R2 have their own rotation/RTL progression rules.
- * The D-pad is already mapped to logical reader directions before page turns. */
+/* Shoulder navigation follows the reader's vertical orientation and
+ * reading direction. D-pad input is reserved for continuous scrolling. */
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 {
 	int rotation = rtd->doc->rotation & 3;
 	int delta = left ? -count : count;
 
-	/* L/R swap at 90 and 180 degrees. RTL reverses them only at 0 and 180. */
-	if (rotation == 1 || rotation == 2)
+	/* L1/R1 keep their normal progression at 0/90 degrees and swap at
+	 * 180/270 degrees. Manga reading reverses the progression at every angle. */
+	if (rotation >= 2)
 		delta = -delta;
-	if (rtd->right_to_left && (rotation == 0 || rotation == 2))
+	if (rtd->right_to_left)
 		delta = -delta;
 	return delta;
-}
-
-static int LogicalPDFPageDelta(ErmReader_RTD *rtd, Uint8 button)
-{
-	int page_delta;
-
-	switch (button) {
-		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			return LogicalShoulderPageDelta(rtd, 1, 1);
-		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-			return LogicalShoulderPageDelta(rtd, 0, 1);
-		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-		case SDL_CONTROLLER_BUTTON_DPAD_UP:
-			page_delta = -1;
-			break;
-		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-			page_delta = 1;
-			break;
-		default:
-			return 0;
-	}
-
-	/* D-pad buttons have already been rotated into logical reader directions.
-	 * RTL reverses page turns along the logical horizontal axis only. */
-	if ((button == SDL_CONTROLLER_BUTTON_DPAD_LEFT
-			|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-		&& rtd->right_to_left)
-		page_delta = -page_delta;
-	return page_delta;
 }
 
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
@@ -1718,7 +1715,6 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     int *vertical);
 
 #define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
-#define LOGICAL_PAGE_EDGE_TOLERANCE 8
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
  * slot. Fit it as though an equal-sized partner occupied the other slot. */
@@ -1759,86 +1755,39 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 
 static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int page_delta);
 
-/* Pan in logical page coordinates. A D-pad page turn is allowed once the
- * viewport is within a small tolerance of the corresponding edge. Page and
- * viewport dimensions are logical, including after display-axis rotation. */
-static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
+/* Pan horizontally in logical page coordinates. Vertical D-pad input is
+ * handled by continuous document scrolling; horizontal input only pans when
+ * the page extends beyond the viewport. Dimensions include reader rotation. */
+static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	ErmReader_Document *doc = rtd->doc;
 	double scale;
-	int page_w, page_h, max_x, max_y;
-	int dx = 0, dy = 0, logical_dx, logical_dy, step;
-	int old_x, old_y, proposed_x, proposed_y;
+	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
 
 	switch (button) {
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
-		case SDL_CONTROLLER_BUTTON_DPAD_UP: dy = -1; break;
-		case SDL_CONTROLLER_BUTTON_DPAD_DOWN: dy = 1; break;
 		default: return 0;
 	}
 	scale = LogicalPDFPageScale(rtd, display);
-	if (db_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
+	if (db_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h))
 		return 0;
-
-	/* Input directions are already in logical page coordinates. */
-	logical_dx = dx;
-	logical_dy = dy;
-
 
 	max_x = page_w > display->w ? page_w - display->w : 0;
-	max_y = page_h > display->h ? page_h - display->h : 0;
 	old_x = doc->xoffset;
-	old_y = doc->yoffset;
 	if (old_x < 0) old_x = 0;
 	else if (old_x > max_x) old_x = max_x;
-	if (old_y < 0) old_y = 0;
-	else if (old_y > max_y) old_y = max_y;
 	doc->xoffset = old_x;
-	doc->yoffset = old_y;
 
-	/* Handle each axis independently. If the page fits within the logical
-	 * viewport on that axis, D-pad input changes page immediately. Otherwise,
-	 * panning continues until the viewport is within the edge tolerance. */
-	if ((logical_dx < 0 && ((max_x > 0 && old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
-			|| page_w <= display->w))
-		|| (logical_dx > 0 && ((max_x > 0 && max_x - old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
-			|| page_w <= display->w))
-		|| (logical_dy < 0 && ((max_y > 0 && old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
-			|| page_h <= display->h))
-		|| (logical_dy > 0 && ((max_y > 0 && max_y - old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
-			|| page_h <= display->h))) {
-		if (!allow_page_turn) return 0;
-		int page_delta = LogicalPDFPageDelta(rtd, button);
-		if (page_delta && rtd->side_by_side && doc->page_count > 1)
-			return LogicalSpreadPageTurn(rtd, display, page_delta);
-		if (page_delta && ErmReader_GotoPage(doc, doc->page_cur + page_delta, true)) {
-			int next_page = rtd->right_to_left ? page_delta < 0 : page_delta > 0;
-			int enter_from_right = rtd->right_to_left ? next_page : !next_page;
-			/* Page turns always enter at the top. The reading direction chooses
-			 * the horizontal entry corner; reader rotation never changes it. */
-			scale = LogicalPDFPageScale(rtd, display);
-			doc->xoffset = 0;
-			doc->yoffset = 0;
-			if (!db_device_size(doc->doc, doc->page_cur, (float)scale,
-				&page_w, &page_h) && enter_from_right
-				&& page_w > display->w)
-				doc->xoffset = page_w - display->w;
-			return 1;
-		}
-		/* At the first/last page, keep the view clamped at this edge. */
+	/* Vertical movement is continuous across the document. Horizontal
+	 * movement remains panning for pages wider than the viewport. */
+	if (max_x == 0)
 		return 0;
-	}
-
-	step = logical_dx ? (int)(display->w * rtd->step)
-		: (int)(display->h * rtd->step);
+	step = (int)(display->w * rtd->step);
 	if (step < 1) step = 1;
-	proposed_x = old_x + logical_dx * step;
-	proposed_y = old_y + logical_dy * step;
+	proposed_x = old_x + dx * step;
 	doc->xoffset = proposed_x < 0 ? 0 : (proposed_x > max_x ? max_x : proposed_x);
-	doc->yoffset = proposed_y < 0 ? 0 : (proposed_y > max_y ? max_y : proposed_y);
-
-	return doc->xoffset != old_x || doc->yoffset != old_y;
+	return doc->xoffset != old_x;
 }
 
 /* Zoom a logical single page around the viewport centre. */
@@ -1969,68 +1918,81 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     return 1;
 }
 
-static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
+/* Position a newly selected page/spread at the requested entry corner.
+ * page_delta is the actual document-page movement, after rotation-aware
+ * shoulder mapping has been applied:
+ *   LTR: next enters top-left, previous enters top-right.
+ *   RTL: next enters top-right, previous enters top-left.
+ * The same helper is used by L1/R1 and L2/R2 navigation. */
+static int SetPageEntryPosition(ErmReader_RTD *rtd, SDL_Surface *display,
     int page_delta)
 {
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
     int lx, ly, rx, ry, target_x, target_y, target_w;
-    int max_x, max_y, choose_left;
-    int current_start, current_end, target_page;
-    double left_center_x, left_center_y, right_center_x, right_center_y;
+    int max_x, max_y, choose_left, enter_right;
     double scale;
 
-    if (!page_delta) return 0;
-    current_start = current_end = doc->page_cur;
-    if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) {
-        current_start = lp < rp ? lp : rp;
-        current_end = lp > rp ? lp : rp;
-    }
-    target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
-    if (target_page < 0 || target_page >= doc->page_count
-        || !ErmReader_GotoPage(doc, target_page, true)) return 0;
+    if (!page_delta)
+        return 0;
+
+    /* The page-index direction is reversed for RTL documents. Keep the
+     * entry corner tied to reading progression after rotation-aware mapping. */
+    enter_right = rtd->right_to_left ? page_delta > 0 : page_delta < 0;
+    doc->xoffset = doc->yoffset = 0;
+
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) {
+        &lw, &lh, &rw, &rh, &vertical))
+    {
         int page_w, page_h;
         scale = LogicalPDFPageScale(rtd, display);
-        doc->xoffset = doc->yoffset = 0;
-        if (!db_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h)
-            && !rtd->right_to_left && page_w > display->w)
-            doc->xoffset = page_w - display->w;
+        if (!db_device_size(doc->doc, doc->page_cur, (float)scale,
+            &page_w, &page_h))
+        {
+            max_x = page_w > display->w ? page_w - display->w : 0;
+            max_y = page_h > display->h ? page_h - display->h : 0;
+            doc->xoffset = enter_right ? max_x : 0;
+            doc->yoffset = 0;
+            if (doc->xoffset > max_x) doc->xoffset = max_x;
+            if (doc->yoffset > max_y) doc->yoffset = max_y;
+        }
         return 1;
     }
+
     spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
     spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
 
-    /* Match the renderer's page positions, then choose the page whose
-     * centre is highest; on a vertical tie, choose the reading-side page. */
-    if (vertical) {
+    /* Preserve the existing choice of the upper page in vertical spreads;
+     * for horizontal spreads, the two pages share the same top-entry row. */
+    if (vertical)
+    {
         lx = (spread_w - lw) / 2;
         ly = 0;
         rx = (spread_w - rw) / 2;
         ry = lh;
-    } else {
+    }
+    else
+    {
         lx = 0;
         ly = (spread_h - lh) / 2;
         rx = lw;
         ry = (spread_h - rh) / 2;
     }
-    left_center_x = lx + lw / 2.0;
-    left_center_y = ly + lh / 2.0;
-    right_center_x = rx + rw / 2.0;
-    right_center_y = ry + rh / 2.0;
-    choose_left = left_center_y < right_center_y
-        || (left_center_y == right_center_y
-            && (rtd->right_to_left
-                ? left_center_x <= right_center_x
-                : left_center_x >= right_center_x));
 
-    if (choose_left) {
+    if (vertical)
+        choose_left = ly < ry || (ly == ry && (rtd->right_to_left
+            ? lx <= rx : lx >= rx));
+    else
+        choose_left = !enter_right;
+
+    if (choose_left)
+    {
         target_x = lx;
         target_y = ly;
         target_w = lw;
-    } else {
+    }
+    else
+    {
         target_x = rx;
         target_y = ry;
         target_w = rw;
@@ -2038,60 +2000,67 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
 
     max_x = spread_w > display->w ? spread_w - display->w : 0;
     max_y = spread_h > display->h ? spread_h - display->h : 0;
-
-    /* Align the chosen page's reading-side top corner with the viewport:
-     * top-right in LTR, top-left in RTL. The full spread remains pannable. */
-    doc->xoffset = rtd->right_to_left
-        ? target_x : target_x + target_w - display->w;
+    doc->xoffset = enter_right ? target_x + target_w - display->w : target_x;
     doc->yoffset = target_y;
     if (doc->xoffset < 0) doc->xoffset = 0;
     else if (doc->xoffset > max_x) doc->xoffset = max_x;
     if (doc->yoffset < 0) doc->yoffset = 0;
     else if (doc->yoffset > max_y) doc->yoffset = max_y;
-
     return 1;
 }
 
-static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button, int allow_page_turn)
+static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
+    int page_delta)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
-    int dx = 0, dy = 0, logical_dx, logical_dy, max_x, max_y, step;
-    int old_x, old_y, proposed_x, proposed_y;
+    int current_start = doc->page_cur;
+    int current_end = doc->page_cur;
+    int lp, rp, lw, lh, rw, rh, vertical, target_page;
     double scale;
+
+    if (!page_delta)
+        return 0;
+    if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
+        &lw, &lh, &rw, &rh, &vertical))
+    {
+        current_start = lp < rp ? lp : rp;
+        current_end = lp > rp ? lp : rp;
+    }
+    target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
+    if (target_page < 0 || target_page >= doc->page_count
+        || !ErmReader_GotoPage(doc, target_page, true))
+        return 0;
+    return SetPageEntryPosition(rtd, display, page_delta);
+}
+
+static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
+{
+    ErmReader_Document *doc = rtd->doc;
+    int lp, rp, lw, lh, rw, rh, vertical, spread_w, max_x;
+    int dx = 0, old_x, proposed_x, step;
+    double scale;
+
     switch (button) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_UP: dy = -1; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: dy = 1; break;
         default: return 0;
     }
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh, &vertical))
-        return ScrollLogicalPDFPage(rtd, display, button, allow_page_turn);
+        return ScrollLogicalPDFPage(rtd, display, button);
+
     spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
-    logical_dx = dx;
-    logical_dy = dy;
     max_x = spread_w > display->w ? spread_w - display->w : 0;
-    max_y = spread_h > display->h ? spread_h - display->h : 0;
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
-    old_y = doc->yoffset < 0 ? 0 : (doc->yoffset > max_y ? max_y : doc->yoffset);
-    doc->xoffset = old_x; doc->yoffset = old_y;
-    if ((logical_dx < 0 && old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
-        || (logical_dx > 0 && max_x - old_x <= LOGICAL_PAGE_EDGE_TOLERANCE)
-        || (logical_dy < 0 && old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)
-        || (logical_dy > 0 && max_y - old_y <= LOGICAL_PAGE_EDGE_TOLERANCE)) {
-        if (!allow_page_turn) return 0;
-        return LogicalSpreadPageTurn(rtd, display, LogicalPDFPageDelta(rtd, button));
-    }
-    step = logical_dx ? (int)(display->w * rtd->step) : (int)(display->h * rtd->step);
+    doc->xoffset = old_x;
+    if (max_x == 0)
+        return 0;
+
+    step = (int)(display->w * rtd->step);
     if (step < 1) step = 1;
-    proposed_x = old_x + logical_dx * step;
-    proposed_y = old_y + logical_dy * step;
+    proposed_x = old_x + dx * step;
     doc->xoffset = proposed_x < 0 ? 0 : (proposed_x > max_x ? max_x : proposed_x);
-    doc->yoffset = proposed_y < 0 ? 0 : (proposed_y > max_y ? max_y : proposed_y);
-    return doc->xoffset != old_x || doc->yoffset != old_y;
+    return doc->xoffset != old_x;
 }
 
 static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
@@ -2148,94 +2117,6 @@ static int RenderLogicalPageRegion(ErmReader_RTD *rtd, SDL_Surface *display,
         DstPixel(display, dst_x, dst_y), display->pitch);
 }
 
-/* Clear only pixels not covered by the page rectangles. MuPDF clears each
- * rendered page crop to its paper colour, so a full-frame clear first would
- * traverse most of the framebuffer twice on a page-sized view. */
-static void FillBackgroundOutsidePages(ErmReader_RTD *rtd, SDL_Surface *display,
-    const SDL_Rect *pages, int page_count)
-{
-    SDL_Rect clipped[2];
-    int xs[6], nx = 0, count = 0, i, j;
-    Uint32 color;
-
-    if (!display)
-        return;
-    color = SDL_MapRGB(display->format,
-        rtd->night ? 0x00 : rtd->c_background.r,
-        rtd->night ? 0x00 : rtd->c_background.g,
-        rtd->night ? 0x00 : rtd->c_background.b);
-
-    xs[nx++] = 0;
-    xs[nx++] = display->w;
-    if (page_count > 2) page_count = 2;
-    for (i = 0; i < page_count; i++) {
-        int x1 = pages[i].x < 0 ? 0 : pages[i].x;
-        int y1 = pages[i].y < 0 ? 0 : pages[i].y;
-        int x2 = pages[i].x + pages[i].w;
-        int y2 = pages[i].y + pages[i].h;
-        if (x2 > display->w) x2 = display->w;
-        if (y2 > display->h) y2 = display->h;
-        if (x1 >= x2 || y1 >= y2)
-            continue;
-        clipped[count].x = x1;
-        clipped[count].y = y1;
-        clipped[count].w = x2 - x1;
-        clipped[count].h = y2 - y1;
-        xs[nx++] = x1;
-        xs[nx++] = x2;
-        count++;
-    }
-
-    /* Sort and deduplicate the at-most-six horizontal boundaries. */
-    for (i = 1; i < nx; i++) {
-        int value = xs[i];
-        j = i;
-        while (j > 0 && xs[j - 1] > value) {
-            xs[j] = xs[j - 1];
-            j--;
-        }
-        xs[j] = value;
-    }
-    for (i = 1, j = 1; i < nx; i++)
-        if (xs[i] != xs[j - 1])
-            xs[j++] = xs[i];
-    nx = j;
-
-    for (i = 0; i + 1 < nx; i++) {
-        int x1 = xs[i], x2 = xs[i + 1];
-        int y1[2], y2[2], intervals = 0, cursor = 0, k;
-        SDL_Rect fill;
-        if (x1 >= x2)
-            continue;
-        for (j = 0; j < count; j++) {
-            if (clipped[j].x <= x1
-                && clipped[j].x + clipped[j].w >= x2) {
-                y1[intervals] = clipped[j].y;
-                y2[intervals] = clipped[j].y + clipped[j].h;
-                intervals++;
-            }
-        }
-        if (intervals == 2 && y1[0] > y1[1]) {
-            int t = y1[0]; y1[0] = y1[1]; y1[1] = t;
-            t = y2[0]; y2[0] = y2[1]; y2[1] = t;
-        }
-        for (k = 0; k < intervals; k++) {
-            if (y1[k] > cursor) {
-                fill.x = x1; fill.y = cursor;
-                fill.w = x2 - x1; fill.h = y1[k] - cursor;
-                SDL_FillRect(display, &fill, color);
-            }
-            if (y2[k] > cursor)
-                cursor = y2[k];
-        }
-        if (cursor < display->h) {
-            fill.x = x1; fill.y = cursor;
-            fill.w = x2 - x1; fill.h = display->h - cursor;
-            SDL_FillRect(display, &fill, color);
-        }
-    }
-}
-
 static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
     int page, int px, int py, int pw, int ph, double scale, int *failed_page)
 {
@@ -2269,115 +2150,315 @@ static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
     }
 }
 
-static int RenderLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display,
-    int *failed_page)
-{
-    int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h, ox, oy;
-    double scale;
-    ErmReader_Document *doc = rtd->doc;
-    if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
-        return 0;
-    spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
-    if (doc->xoffset < 0) doc->xoffset = 0;
-    if (doc->yoffset < 0) doc->yoffset = 0;
-    if (spread_w <= display->w) doc->xoffset = 0;
-    else if (doc->xoffset > spread_w - display->w) doc->xoffset = spread_w - display->w;
-    if (spread_h <= display->h) doc->yoffset = 0;
-    else if (doc->yoffset > spread_h - display->h) doc->yoffset = spread_h - display->h;
-    ox = (spread_w < display->w ? (display->w - spread_w) / 2 : 0) - doc->xoffset;
-    oy = (spread_h < display->h ? (display->h - spread_h) / 2 : 0) - doc->yoffset;
-    {
-        SDL_Rect pages[2];
-        if (vertical) {
-            pages[0].x = ox + (spread_w - lw) / 2;
-            pages[0].y = oy;
-            pages[0].w = lw; pages[0].h = lh;
-            pages[1].x = ox + (spread_w - rw) / 2;
-            pages[1].y = oy + lh;
-            pages[1].w = rw; pages[1].h = rh;
-        } else {
-            pages[0].x = ox;
-            pages[0].y = oy + (spread_h - lh) / 2;
-            pages[0].w = lw; pages[0].h = lh;
-            pages[1].x = ox + lw;
-            pages[1].y = oy + (spread_h - rh) / 2;
-            pages[1].w = rw; pages[1].h = rh;
-        }
-        FillBackgroundOutsidePages(rtd, display, pages, 2);
-        RenderLogicalSpreadPage(rtd, display, lp, pages[0].x, pages[0].y,
-            lw, lh, scale, failed_page);
-        RenderLogicalSpreadPage(rtd, display, rp, pages[1].x, pages[1].y,
-            rw, rh, scale, failed_page);
-    }
-    return 1;
-}
-
-static int RenderLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, int *failed_page)
+/* Build one continuous-layout group using the same spread-pairing decision
+ * as shoulder navigation and page indicators. An incompatible pair becomes
+ * two individual virtual slots, each using the dual-page slot scale. */
+static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
+	int page, int pages[2], int widths[2], int heights[2],
+	int *count, int *spread_w, int *spread_h, int *vertical, double *scale)
 {
 	ErmReader_Document *doc = rtd->doc;
-	double scale;
-	int page_w, page_h, page_x, page_y, x1, y1, x2, y2, offset_x, offset_y;
-	const char *error = NULL;
-	scale = LogicalPDFPageScale(rtd, display);
-	if (db_device_size(doc->doc, doc->page_cur, (float)scale,  &page_w, &page_h))
-		error = db_error_message(doc->doc);
-	if (error)
-		goto render_error;
+	int saved_page = doc->page_cur;
+	int lp, rp, lw, lh, rw, rh;
+	int result = 0;
 
-	/* Single-page fallback for unpaired first/last pages. */
-	offset_x = doc->xoffset;
-	offset_y = doc->yoffset;
-	if (offset_x < 0) offset_x = 0;
-	if (offset_y < 0) offset_y = 0;
-	if (page_w <= display->w) offset_x = 0;
-	else if (offset_x > page_w - display->w) offset_x = page_w - display->w;
-	if (page_h <= display->h) offset_y = 0;
-	else if (offset_y > page_h - display->h) offset_y = page_h - display->h;
-
-	page_x = page_w < display->w ? (display->w - page_w) / 2 : -offset_x;
-	page_y = page_h < display->h ? (display->h - page_h) / 2 : -offset_y;
-	x1 = page_x < 0 ? 0 : page_x;
-	y1 = page_y < 0 ? 0 : page_y;
-	x2 = page_x + page_w > display->w ? display->w : page_x + page_w;
-	y2 = page_y + page_h > display->h ? display->h : page_y + page_h;
+	doc->page_cur = page;
+	if (rtd->side_by_side && doc->page_count > 1
+		&& GetLogicalSpreadMetrics(rtd, display, scale, &lp, &rp,
+			&lw, &lh, &rw, &rh, vertical))
 	{
-        SDL_Rect page_rect;
-        page_rect.x = page_x; page_rect.y = page_y;
-        page_rect.w = page_w; page_rect.h = page_h;
-        FillBackgroundOutsidePages(rtd, display, &page_rect, 1);
-    }
-	if (x1 < x2 && y1 < y2) {
-        int result = RenderLogicalPageRegion(rtd, display, doc->page_cur,
-            page_w, page_h, scale, x1 - page_x, y1 - page_y,
-            x2 - x1, y2 - y1, x1, y1);
-        if (result == -2)
-            error = SDL_GetError();
-        else if (result != 0)
-            error = db_error_message(doc->doc);
-    }
-	if (!error) {
-		g_rendered_content_this_frame = true;
-		if (x1 < x2 && y1 < y2)
-			RenderPageWarning(display, doc, doc->page_cur, x1, y1, x2);
-		return 0;
+		pages[0] = lp; pages[1] = rp;
+		widths[0] = lw; widths[1] = rw;
+		heights[0] = lh; heights[1] = rh;
+		*count = 2;
+		*spread_w = *vertical ? (lw > rw ? lw : rw) : lw + rw;
+		*spread_h = *vertical ? lh + rh : (lh > rh ? lh : rh);
+		result = 1;
 	}
-
-render_error:
+	else
 	{
-		SDL_Rect failed = { 0, 0, display->w, display->h };
-		SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));		DrawString(display, 8, 8, "Page cannot be rendered",
-			SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
-		if (error) {			SDL_SetClipRect(display, &failed);
-			DrawString(display, 8, 30, error, SDL_MapRGB(display->format, 0xE0, 0xE0, 0xE0));
-			SDL_SetClipRect(display, NULL);
-			fprintf(stderr, "ermReader: PDF rendering failed on page %d: %s\n",
-				doc->page_cur + 1, error);
+		int w, h;
+		*scale = LogicalPDFPageScale(rtd, display);
+		if (db_device_size(doc->doc, page, (float)*scale, &w, &h))
+		{
+			/* Keep a failed page in the document flow. Its normal render path
+			 * will show the page-error placeholder, but geometry must not make
+			 * one malformed page prevent every other page from being read. */
+			double page_w, page_h;
+			ErmReader_PageSize(doc, page, &page_w, &page_h);
+			w = (int)ceil(page_w * *scale);
+			h = (int)ceil(page_h * *scale);
+			if (w < 1) w = 1;
+			if (h < 1) h = 1;
 		}
-		if (*failed_page < 0) *failed_page = doc->page_cur;
+		pages[0] = page; pages[1] = -1;
+		widths[0] = w; heights[0] = h;
+		widths[1] = heights[1] = 0;
+		*count = 1;
+		*spread_w = w; *spread_h = h;
+		*vertical = 0;
+		result = 1;
 	}
-	return -1;
+	doc->page_cur = saved_page;
+	return result;
+}
+
+static void InvalidateContinuousGeometry(void)
+{
+	free(g_continuous_pages);
+	g_continuous_pages = NULL;
+	g_continuous_page_count = 0;
+	g_continuous_document_height = 0.0;
+	g_continuous_scroll_initialized = false;
+	g_continuous_anchor_page = -1;
+}
+
+static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+	ErmReader_Document *doc = rtd->doc;
+	int page, count, pages[2], widths[2], heights[2], spread_w, spread_h, vertical;
+	double scale, y = 0.0;
+	int changed = !g_continuous_pages
+		|| g_continuous_page_count != doc->page_count
+		|| g_continuous_view_w != display->w || g_continuous_view_h != display->h
+		|| g_continuous_rotation != doc->rotation
+		|| g_continuous_fit_method != (int)doc->fit_method
+		|| g_continuous_finescale != doc->finescale
+		|| g_continuous_spread_mode != rtd->side_by_side
+		|| g_continuous_spread_vertical != rtd->spread_vertical
+		|| g_continuous_cover_offset != rtd->cover_page_offset
+		|| g_continuous_rtl != rtd->right_to_left
+		|| g_continuous_reading_font_size != rtd->reading_font_size
+		|| strcmp(g_continuous_reading_font, rtd->reading_font) != 0;
+
+	if (!changed)
+		return 0;
+	InvalidateContinuousGeometry();
+	if (doc->page_count <= 0)
+		return -1;
+	g_continuous_pages = (ContinuousPageGeometry *)calloc(
+		(size_t)doc->page_count, sizeof(*g_continuous_pages));
+	if (!g_continuous_pages)
+		return -1;
+
+	for (page = 0; page < doc->page_count; )
+	{
+		int i, next_page;
+		if (!GetContinuousGroup(rtd, display, page, pages, widths, heights,
+			&count, &spread_w, &spread_h, &vertical, &scale))
+		{
+			free(g_continuous_pages);
+			g_continuous_pages = NULL;
+			return -1;
+		}
+		for (i = 0; i < count; i++)
+		{
+			ContinuousPageGeometry *g = &g_continuous_pages[pages[i]];
+			g->page_w = widths[i];
+			g->page_h = heights[i];
+			g->spread_w = spread_w;
+			g->spread_h = spread_h;
+			g->scale = scale;
+			g->document_y = y;
+			if (count == 1)
+			{
+				g->x_in_spread = 0;
+				g->y_in_spread = 0;
+			}
+			else if (vertical)
+			{
+				g->x_in_spread = (spread_w - widths[i]) / 2;
+				g->y_in_spread = i == 0 ? 0 : heights[0];
+			}
+			else
+			{
+				g->x_in_spread = i == 0 ? 0 : widths[0];
+				g->y_in_spread = (spread_h - heights[i]) / 2;
+			}
+		}
+		next_page = page + 1;
+		if (count == 2)
+			next_page = (pages[0] > pages[1] ? pages[0] : pages[1]) + 1;
+		y += spread_h;
+		if (next_page < doc->page_count)
+			y += 12; /* A small, consistent gutter between pages/spreads. */
+		page = next_page;
+	}
+	g_continuous_page_count = doc->page_count;
+	g_continuous_document_height = y;
+	g_continuous_view_w = display->w;
+	g_continuous_view_h = display->h;
+	g_continuous_rotation = doc->rotation;
+	g_continuous_fit_method = (int)doc->fit_method;
+	g_continuous_finescale = doc->finescale;
+	g_continuous_spread_mode = rtd->side_by_side;
+	g_continuous_spread_vertical = rtd->spread_vertical;
+	g_continuous_cover_offset = rtd->cover_page_offset;
+	g_continuous_rtl = rtd->right_to_left;
+	g_continuous_reading_font_size = rtd->reading_font_size;
+	snprintf(g_continuous_reading_font, sizeof(g_continuous_reading_font),
+		"%s", rtd->reading_font);
+	g_continuous_scroll_initialized = false;
+	return 0;
+}
+
+static double ContinuousMaximumScroll(SDL_Surface *display)
+{
+	double max_y = g_continuous_document_height - display->h;
+	return max_y > 0.0 ? max_y : 0.0;
+}
+
+/* Geometry is stored in document-page order. Every page in a spread shares
+ * its document_y and spread_h, so the group-end key is monotonic and can be
+ * searched without walking every page on each scroll/render. */
+static int FirstContinuousPageAfterY(double y)
+{
+	int lo = 0, hi = g_continuous_page_count;
+	while (lo < hi)
+	{
+		int mid = lo + (hi - lo) / 2;
+		ContinuousPageGeometry *g = &g_continuous_pages[mid];
+		if (g->document_y + g->spread_h <= y)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo;
+}
+
+static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+	ErmReader_Document *doc = rtd->doc;
+	int page, active_page = doc->page_count - 1;
+	int first;
+	double local_y = 0.0;
+
+	if (g_continuous_scroll_y < 0.0)
+		g_continuous_scroll_y = 0.0;
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
+
+	first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+	if (first < g_continuous_page_count)
+	{
+		double group_y = g_continuous_pages[first].document_y;
+		for (page = first; page < g_continuous_page_count
+			&& g_continuous_pages[page].document_y == group_y; page++)
+		{
+			ContinuousPageGeometry *g = &g_continuous_pages[page];
+			double top = g->document_y + g->y_in_spread;
+			if (g_continuous_scroll_y < top + g->page_h)
+			{
+				active_page = page;
+				local_y = g_continuous_scroll_y > g->document_y
+					? g_continuous_scroll_y - g->document_y : 0.0;
+				break;
+			}
+		}
+	}
+	/* A horizontal pair occupies one navigation stop; keep its document
+	 * order anchor stable even when RTL reverses its visual left/right order. */
+	if (rtd->side_by_side && active_page > 0)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[active_page];
+		if (g->document_y == g_continuous_pages[active_page - 1].document_y
+			&& g->y_in_spread == g_continuous_pages[active_page - 1].y_in_spread)
+			active_page--;
+	}
+	doc->page_cur = active_page;
+	doc->yoffset = local_y > INT_MAX ? INT_MAX : (int)(local_y + 0.5);
+	g_continuous_anchor_page = doc->page_cur;
+}
+
+static void EnsureContinuousScrollPosition(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+	ErmReader_Document *doc = rtd->doc;
+	if (EnsureContinuousGeometry(rtd, display))
+		return;
+	if (!g_continuous_scroll_initialized
+		|| g_continuous_anchor_page != doc->page_cur)
+	{
+		int page = doc->page_cur;
+		if (page < 0) page = 0;
+		if (page >= doc->page_count) page = doc->page_count - 1;
+		g_continuous_scroll_y = g_continuous_pages[page].document_y
+			+ doc->yoffset;
+		g_continuous_scroll_initialized = true;
+	}
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
+	SyncContinuousDocumentPosition(rtd, display);
+}
+
+static int ContinuousScrollBy(ErmReader_RTD *rtd, SDL_Surface *display, int direction)
+{
+	double old_y, step;
+	EnsureContinuousScrollPosition(rtd, display);
+	if (!g_continuous_pages || !direction)
+		return 0;
+	old_y = g_continuous_scroll_y;
+	step = display->h * rtd->step;
+	if (step < 1.0) step = 1.0;
+	g_continuous_scroll_y += direction * step;
+	if (g_continuous_scroll_y < 0.0)
+		g_continuous_scroll_y = 0.0;
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
+	if (g_continuous_scroll_y == old_y)
+		return 0;
+	SyncContinuousDocumentPosition(rtd, display);
+	return 1;
+}
+
+/* First prototype: render every page intersecting the vertical viewport.
+ * This intentionally uses the existing page-region renderer and framebuffer;
+ * strip/tile raster caching is a later optimisation once visual behaviour is
+ * validated on the target handhelds. */
+static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
+	int *failed_page)
+{
+	ErmReader_Document *doc = rtd->doc;
+	int page, rendered = 0;
+	Uint32 background;
+	EnsureContinuousScrollPosition(rtd, display);
+	if (!g_continuous_pages)
+		return -1;
+
+	background = SDL_MapRGB(display->format,
+		rtd->night ? 0x00 : rtd->c_background.r,
+		rtd->night ? 0x00 : rtd->c_background.g,
+		rtd->night ? 0x00 : rtd->c_background.b);
+	SDL_FillRect(display, NULL, background);
+
+	{
+		int first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+		double viewport_bottom = g_continuous_scroll_y + display->h;
+		for (page = first; page < doc->page_count; page++)
+		{
+			ContinuousPageGeometry *g = &g_continuous_pages[page];
+			double top = g->document_y + g->y_in_spread;
+			int xoffset = doc->xoffset;
+			int max_x, spread_x, px, py;
+			if (g->document_y >= viewport_bottom)
+				break;
+			if (top + g->page_h <= g_continuous_scroll_y
+				|| top >= viewport_bottom)
+				continue;
+			max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+			if (xoffset < 0) xoffset = 0;
+			if (xoffset > max_x) xoffset = max_x;
+			spread_x = g->spread_w < display->w
+				? (display->w - g->spread_w) / 2 : -xoffset;
+			px = spread_x + g->x_in_spread;
+			py = (int)(top - g_continuous_scroll_y + 0.5);
+			RenderLogicalSpreadPage(rtd, display, page, px, py,
+				g->page_w, g->page_h, g->scale, failed_page);
+			rendered++;
+		}
+	}
+	if (rendered)
+		g_rendered_content_this_frame = true;
+	return 0;
 }
 
 static void ShowActionMessage(const char *message){
@@ -2477,6 +2558,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		doc->page_cur = page;
 		doc->xoffset = 0;
 		doc->yoffset = 0;
+		InvalidateContinuousGeometry();
 
 		/* Reflowable destinations change page number after pagination changes.
 		 * Rebuild only an already-created TOC and preserve its visibility. */
@@ -2535,9 +2617,20 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				return -1;
 			}
 		}
-		if (!(rtd->side_by_side && doc->page_count > 1
-			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
-			(void)RenderLogicalPDFPage(rtd, display, failed_page);
+		if (RenderContinuousDocument(rtd, display, failed_page))
+		{
+			if (*failed_page < 0)
+			{
+				SDL_Rect failed = { 0, 0, display->w, display->h };
+				*failed_page = doc->page_cur;
+				SDL_FillRect(display, &failed,
+					SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
+				DrawString(display, 8, 8, "Document layout failed",
+					SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
+				g_rendered_content_this_frame = true;
+				fprintf(stderr, "ermReader: cannot build continuous document geometry\n");
+			}
+		}
 	}
 
 	if (render_content && g_page_indicator_pending)
@@ -2590,103 +2683,21 @@ static void	CloseCurrentFile( ErmReader_RTD *rtd, unsigned short *flags )
 	*flags &= ~FLAG_RENDER;
 }
 
-static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display);
-
-/* Reset the viewport to the physical reading edge after changing reading
- * direction. The selected logical offset axis depends on reader rotation. */
-static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display)
-{
-	ErmReader_Document *doc = rtd->doc;
-	int page_w, page_h, max_x, max_y;
-	double scale;
-	int rotation = doc->rotation & 3;
-	scale = LogicalPDFPageScale(rtd, display);
-	doc->xoffset = doc->yoffset = 0;
-	if (db_device_size(doc->doc, doc->page_cur, (float)scale, 
-		&page_w, &page_h))
-		return;
-	max_x = page_w > display->w ? page_w - display->w : 0;
-	max_y = page_h > display->h ? page_h - display->h : 0;
-
-	/* Select the physical reading edge in logical page coordinates. */
-	if (rtd->right_to_left)
-	{
-		switch (rotation)
-		{
-			case 1: doc->yoffset = 0; break;
-			case 2: doc->xoffset = 0; break;
-			case 3: doc->yoffset = max_y; break;
-			default: doc->xoffset = max_x; break;
-		}
-	}
-	else
-	{
-		switch (rotation)
-		{
-			case 1: doc->yoffset = max_y; break;
-			case 2: doc->xoffset = max_x; break;
-			case 3: doc->yoffset = 0; break;
-			default: doc->xoffset = 0; break;
-		}
-	}
-}
-
 /* Scroll in screen directions and change pages at the corresponding edges. */
 
 
 static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
-	unsigned short *flags)
+    unsigned short *flags)
 {
-	int page, max_x, max_y;
+    int page = doc->page_cur + delta;
 
-	page = doc->page_cur + (rtd->right_to_left ? -delta : delta);
-	if (page < 0) page = 0;
-	else if (page >= doc->page_count) page = doc->page_count - 1;
-	if (page == doc->page_cur || !ErmReader_GotoPage(doc, page, false))
-		return;
+    if (page < 0) page = 0;
+    else if (page >= doc->page_count) page = doc->page_count - 1;
+    if (page == doc->page_cur || !ErmReader_GotoPage(doc, page, false))
+        return;
 
-	if (rtd->side_by_side && doc->page_count > 1)
-	{
-		int lp, rp, lw, lh, rw, rh, vertical;
-		double scale;
-		if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
-			&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
-		{
-			int spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-			int spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
-			max_x = spread_w > DrawSurface()->w ? spread_w - DrawSurface()->w : 0;
-			max_y = spread_h > DrawSurface()->h ? spread_h - DrawSurface()->h : 0;
-		}
-		else
-		{
-			int page_w, page_h;
-			if (db_device_size(doc->doc, doc->page_cur,
-				(float)LogicalPDFPageScale(rtd, DrawSurface()), &page_w, &page_h))
-			{
-				*flags |= FLAG_RENDER;
-				return;
-			}
-			max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
-			max_y = page_h > DrawSurface()->h ? page_h - DrawSurface()->h : 0;
-		}
-	}
-	else
-	{
-		int page_w, page_h;
-		if (db_device_size(doc->doc, doc->page_cur,
-			(float)LogicalPDFPageScale(rtd, DrawSurface()),  &page_w, &page_h))
-		{
-			*flags |= FLAG_RENDER;
-			return;
-		}
-		max_x = page_w > DrawSurface()->w ? page_w - DrawSurface()->w : 0;
-		max_y = page_h > DrawSurface()->h ? page_h - DrawSurface()->h : 0;
-	}
-	if (doc->xoffset < 0) doc->xoffset = 0;
-	if (doc->yoffset < 0) doc->yoffset = 0;
-	if (doc->xoffset > max_x) doc->xoffset = max_x;
-	if (doc->yoffset > max_y) doc->yoffset = max_y;
-	*flags |= FLAG_RENDER;
+    (void)SetPageEntryPosition(rtd, DrawSurface(), delta);
+    *flags |= FLAG_RENDER;
 }
 
 static void HelpStepSelection(int dir, int height)
@@ -3013,11 +3024,9 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			rtd->night = !rtd->night;
 			break;
 		case 1:
+			/* Changing reading direction affects progression, not the current
+			 * viewport. Keep the same page and pan position. */
 			rtd->right_to_left = !rtd->right_to_left;
-			if (rtd->side_by_side && doc->page_count > 1)
-				doc->xoffset = doc->yoffset = 0;
-			else
-				SetLogicalPageStart(rtd, display);
 			break;
 		case 2:
 			rtd->side_by_side = !rtd->side_by_side;
@@ -3157,7 +3166,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	return TOC;
 }
 
-static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags, int allow_page_turn)
+static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
@@ -3166,14 +3175,18 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 	{
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+			if (ContinuousScrollBy(rtd, display,
+				button == SDL_CONTROLLER_BUTTON_DPAD_UP ? -1 : 1))
+				*flags |= FLAG_RENDER;
+			break;
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
 			if (rtd->side_by_side && doc->page_count > 1)
 			{
-				if (ScrollLogicalPDFSpread(rtd, display, button, allow_page_turn))
+				if (ScrollLogicalPDFSpread(rtd, display, button))
 					*flags |= FLAG_RENDER;
 			}
-			else if (ScrollLogicalPDFPage(rtd, display, button, allow_page_turn))
+			else if (ScrollLogicalPDFPage(rtd, display, button))
 				*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_A:
@@ -3188,7 +3201,7 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
 		{
-			int page_delta = LogicalPDFPageDelta(rtd, button);
+			int page_delta = LogicalShoulderPageDelta(rtd, button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 1);
 			if (rtd->side_by_side && doc->page_count > 1)
 			{
 				if (LogicalSpreadPageTurn(rtd, display, page_delta))
@@ -3196,7 +3209,10 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 			}
 			else if (page_delta && ErmReader_GotoPage(doc,
 				doc->page_cur + page_delta, true))
+			{
+				(void)SetPageEntryPosition(rtd, display, page_delta);
 				*flags |= FLAG_RENDER;
+			}
 			break;
 		}
 		case SDL_CONTROLLER_BUTTON_START:
@@ -3270,10 +3286,8 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
 			rtd->right_to_left = !rtd->right_to_left;
 			ShowActionMessage(rtd->right_to_left ? "Manga mode" : "Regular mode");
-			if (rtd->side_by_side && doc->page_count > 1)
-				doc->xoffset = doc->yoffset = 0;
-			else
-				SetLogicalPageStart(rtd, display);
+			/* Reading direction changes page ordering, not the current viewport.
+			 * Keep the user's pan position when toggling RTL/LTR. */
 			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
@@ -3468,7 +3482,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			if (g_state == NORMAL)
 			{
-				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags, 0);
+				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags);
 				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == TOC)
@@ -3689,7 +3703,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (g_state == NORMAL)
 					{
-						g_state = NormalInput( rtd, button, &flags, 1 );
+						g_state = NormalInput( rtd, button, &flags );
 						if (IsDpadButton(button)) ListNavStart(button);
 					}
 					break;
@@ -3774,6 +3788,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	}	while (!(flags&FLAG_QUIT));
 	
 	ErmReader_SaveAllLastPages( rtd );
+	InvalidateContinuousGeometry();
 	if (controller) SDL_GameControllerClose( controller );
 	DestroyFramebuffer();
 	if (g_renderer)

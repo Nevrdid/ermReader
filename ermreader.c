@@ -321,12 +321,14 @@ static bool LoadDocumentState(ErmReader_Document *doc)
     doc->restore_progress = saved_page_count <= 1 ? 0.0
         : (double)(page - 1) / (double)(saved_page_count - 1);
     doc->has_restore_progress = true;
-    if (saved_page_count <= 1 || doc->page_count <= 1)
+    if (doc->page_count <= 0)
+        page = 1; /* Keep the proportional bookmark for the first viewport layout. */
+    else if (saved_page_count <= 1 || doc->page_count <= 1)
         page = 1;
     else
         page = 1 + (int)(((long long)(page - 1) * (doc->page_count - 1)
             + (saved_page_count - 1) / 2) / (saved_page_count - 1));
-    if (page > doc->page_count)
+    if (doc->page_count > 0 && page > doc->page_count)
         page = doc->page_count;
     doc->page_cur = page - 1;
     doc->finescale = ClampFineScale(scale);
@@ -404,7 +406,7 @@ static void SaveDocumentState(ErmReader_Document *doc)
 {
     char path[PATH_MAX + 64], content[9000];
     double scale;
-    if (!doc || !DocumentStatePath(doc->uri, path, sizeof(path)))
+    if (!doc || doc->page_count <= 0 || !DocumentStatePath(doc->uri, path, sizeof(path)))
         return;
     scale = ClampFineScale(doc->finescale);
     if (snprintf(content, sizeof(content),

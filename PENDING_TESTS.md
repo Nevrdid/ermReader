@@ -58,6 +58,24 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Verify TOC and Help each show one controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check that font size adapts smoothly to the actual hint length and available width, without clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
+## Continuous vertical scrolling prototype
+
+- [ ] Build the continuous-scrolling branch natively and with the AArch64/ARMHF target toolchains.
+- [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
+- [ ] Verify the default 20% viewport scroll step feels consistent on vertical and horizontal panning; confirm held-repeat continues in smaller increments and `-step=<fraction>` overrides the default.
+- [ ] Verify horizontal dual-page spreads remain side-by-side while vertical scrolling crosses consecutive spreads; check RTL visual order and both cover-offset states.
+- [ ] Verify vertical dual-page spreads stack both pages and scrolling crosses the lower page into the next spread without jumps or incorrect active-page indicators.
+- [ ] Verify incompatible fixed-layout pairs and odd final pages remain separate virtual stops with the expected scale; verify later compatible pairs are still grouped.
+- [ ] Verify horizontal D-pad panning still works on pages/spreads wider than the viewport and does not unexpectedly turn pages.
+- [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
+- [ ] Verify L1/R1 and L2/R2 enter at the requested top corner in LTR and RTL: next page top-left in LTR / top-right in RTL; previous page top-right in LTR / top-left in RTL. Repeat at all four reader rotations to confirm rotation-aware page progression is unchanged.
+- [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal and vertical layouts.
+- [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
+- [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
+- [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
+- [ ] Use a document with a broken or invalid middle page; verify continuous geometry still builds, the failed page shows its placeholder, and scrolling can continue to later pages.
+- [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
+
 ## Phase 4 — Rendering and performance
 
 ### SDL renderer and VSync environment preferences
@@ -89,11 +107,11 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode uses one unpaired virtual spread slot at the normal dual-page scale.
 - [ ] Test paired/unpaired transitions with D-pad and shoulder controls in LTR and RTL.
-- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance and 8-logical-pixel D-pad edge tolerance in both spread orientations and single-page mode.
+- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance in both spread orientations and single-page mode.
 
 ### UI feedback and rotation
 
-- [ ] Verify the page-change indicator appears after D-pad turns, L1/R1, L2/R2 skips, and TOC selection; slow rendering must not consume its visible duration before presentation.
+- [ ] Verify the page-change indicator appears after L1/R1 navigation, L2/R2 skips, and TOC selection; continuous D-pad scrolling should not trigger a page-turn indicator on every movement. Slow rendering must not consume its visible duration before presentation.
 - [ ] Verify action-feedback messages are replaced correctly by rapid successive actions.
 - [ ] Verify action-feedback messages expire while idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the current build.
@@ -150,6 +168,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
 - [ ] Repeat saved-position restoration with dual-page mode enabled, including both horizontal and vertical spread layouts; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode and spread orientation; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
+- [ ] On EPUB and TXT, toggle single-page / dual-page horizontal / dual-page vertical repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.

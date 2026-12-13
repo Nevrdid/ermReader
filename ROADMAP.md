@@ -30,7 +30,7 @@ This file describes work that is still ahead. Completed features and implementat
 - For a compatible destination spread, choose the page whose rendered centre is furthest toward the top; when vertical centres tie, choose the page furthest toward the reading side (right in LTR, left in RTL). Enter at that page's reading-side top corner. Keep this rule consistent with the spread's actual rendered geometry rather than assuming equal-sized pages.
 - Adaptive spread pairing is based on the original consecutive page slots (1–2, 3–4, etc.); do not shift pages across slots to find a better match. For horizontal spreads compare rendered heights; for vertical spreads compare rendered widths. A small tolerance (currently intended to be at most 2 logical pixels at unzoomed fit scale) avoids rejecting pairs due to rounding. Zoom must not change which pages are paired.
 - If a fixed pair is incompatible on its stacking axis, treat both pages as separate navigation stops and fit each as one slot of the virtual spread so its apparent scale remains consistent with dual-page reading. Compatible pairs may differ on the non-stacking axis; the full spread remains scrollable, even if the partner initially extends beyond the viewport.
-- Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and page-turn positioning. Keep D-pad edge tolerance (currently intended around 8 logical pixels) separate from the page-pair compatibility tolerance.
+- Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and L1/R1 page-turn positioning.
 - Revisit page-turn entry points so navigation can continue from where the previous page/spread was exited rather than always using a fixed corner. Coordinate this with continuous scrolling, including bottom-entry behaviour.
 - In single-page RTL, horizontal arrival should follow the direction of the key pressed, not simply the reading-order side.
 
@@ -54,11 +54,15 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Scrolling and page geometry
 
-- Add continuous vertical and horizontal scrolling in single-page and dual-page layouts. Coordinate page-turn entry behaviour with the continuous-scroll model so moving between pages/spreads preserves a sensible reading position.
+- Validate the initial continuous vertical-scrolling implementation across single-page, horizontal-spread, and vertical-spread layouts. Preserve horizontal panning for oversized pages/spreads; consider continuous horizontal scrolling separately after the vertical model is proven on-device. Coordinate shoulder/page navigation with the continuous viewport so transitions preserve a sensible reading position.
 - Treat the Phase 4 geometry/cache and rendering work as prerequisites for smooth continuous scrolling on slower devices: cached page bounds, reusable display lists, strip/tile rendering, and a content framebuffer that survives overlay-only updates. Without these, scrolling risks repeatedly loading pages and rerasterising the entire viewport on Cortex-A53-class hardware.
-- Implement strip/tile rendering so scrolling can reuse rasterised content instead of rerendering the full viewport. A strip or tile larger than the viewport (for example, around 1.5 screen-heights for vertical movement) can be blitted as the viewport advances, with new regions rendered as needed.
+- After validating the prototype's visual behaviour and target-device cost, implement strip/tile rendering so scrolling can reuse rasterised content instead of rerendering the full viewport. A strip or tile larger than the viewport (for example, around 1.5 screen-heights for vertical movement) can be blitted as the viewport advances, with new regions rendered as needed.
 - Add automatic page/content crop using MuPDF's `fz_new_bbox_device` during backend page setup. Feed the cropped bounds into the same geometry used by fitting, scrolling, and spread calculations.
 - Use a stable crop strategy per document (for example, a union of bounds sampled across pages) rather than independently changing the crop on every page; per-page crop changes can make the layout jump while navigating.
+
+### Lightweight mode for memory-constrained devices
+
+- Consider an opt-in lightweight mode for devices with very limited RAM (for example, 128 MiB): avoid eager whole-document page counting, use a smaller MuPDF store/cache limit, and consider disabling the TOC if its outline/destination data has a meaningful memory cost. Keep normal mode as the default; measure each trade-off before choosing defaults or removing functionality.
 
 ### Formats and document preferences
 
@@ -81,7 +85,7 @@ This file describes work that is still ahead. Completed features and implementat
 ### Fonts and EPUB/reflowable documents
 
 - Verify that a selected external font family actually loads in a real EPUB through the generated `@font-face` rules using `file://` URLs. If MuPDF's HTML resource resolver does not support those absolute file URLs, integrate the catalogue through `fz_install_load_system_font_funcs` instead. Confirm CJK and Arabic glyph coverage on target builds.
-- Avoid laying out reflowable documents twice at open: `db_open` currently performs an A4 layout for page counting, then the viewport layout immediately replaces it. Pass the target dimensions into open or defer the initial layout until the viewport is known.
+- Defer reflowable-document layout until the actual reader viewport is known; avoid the provisional A4 layout and its full-book page count at open. Keep exact page counting available to explicit CLI requests such as `-page-count`. (The duplicate provisional layout is removed; the reader's viewport layout still currently counts the full document.)
 - Preserve selected and expanded TOC entries across EPUB/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.

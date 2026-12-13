@@ -47,6 +47,8 @@ int db_page_has_warnings(db_doc *d, int page);
 int db_take_page_warning(db_doc *d, int page);
 void db_close(db_doc *d);
 int db_page_count(db_doc *d);
+/* Force an exact count; used by headless commands, not normal reader startup. */
+int db_count_pages(db_doc *d);
 int db_is_reflowable(db_doc *d);
 /* Apply a viewport/font layout to reflowable documents; preserves page location.
  * Returns the new page count, 0 for fixed-layout documents, or -1 on error. */

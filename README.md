@@ -39,7 +39,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Select + L1 | Cycle single-page → dual-page horizontal → dual-page vertical → single-page |
 | Select + R1 | Toggle right-to-left manga reading |
 
-Holding a D-pad direction repeats navigation after a 300 ms initial delay, then every 100 ms. Normal reading scrolls by 90% of the viewport by default, leaving a 10% overlap; use `-step=<fraction>` to override this. After reader-rotation mapping, Up turns to the previous document page and Down to the next at a page/spread edge, regardless of reading direction; Left/Right page progression follows LTR/RTL reading direction. Panning direction is unchanged. After the visible page or spread changes, a small page-number overlay appears for about 1.2 seconds. The TOC panel, page indicator and help panel follow the document's reader rotation.
+Holding a D-pad direction repeats navigation after a 300 ms initial delay, then every 100 ms. Up/Down continuously scroll through the document by 20% of the viewport by default, leaving an 80% overlap; hold a direction to continue scrolling, and use `-step=<fraction>` to override the step. Left/Right pan horizontally when a page or spread is wider than the viewport; they do not turn pages. Use L1/R1 for faster previous/next page or spread navigation. After a page-navigation action or TOC jump, a small page-number overlay appears for about 1.2 seconds; continuous D-pad scrolling does not trigger it on every movement. The TOC panel, page indicator and help panel follow the document's reader rotation.
 
 Some controls are optional and depend on the controller exposing the corresponding SDL input.
 
@@ -197,7 +197,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | Option | Description |
 | --- | --- |
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
-| `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.9`, leaving 10% overlap) |
+| `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.2`, leaving 80% overlap) |
 | `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
 | `-face-button-rotation[=true\|false]` | Rotate face-button actions with the reader (default: `false`; bare `-face-button-rotation` means `true`). D-pad and L1/R1 always follow reader orientation |
 | `-fullscreen` | Start fullscreen |
