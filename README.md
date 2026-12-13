@@ -22,6 +22,7 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | --- | --- |
 | D-pad | Scroll / navigate the table of contents |
 | A | Fit page to width / select TOC entry |
+| Y (TOC) | Find the section matching the current page |
 | Select + Up | Increase reading font size (EPUB/TXT) |
 | Select + Down | Decrease reading font size (EPUB/TXT) |
 | Select + Left | Rotate clockwise |
