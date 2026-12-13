@@ -1219,8 +1219,10 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
-	int footer_h = GuiScale(64);
+	int footer_h = GuiScale(40);
 	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
+	int footer_line_h = GuiScale(20);
+	char footer[96];
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
@@ -1311,10 +1313,12 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	}
 
 	draw_footer:
-	DrawUtf8(display, x0, content_h - GuiScale(54), content_w - 2 * pad,
-		line_h, "A: select  Y: find", 0x80, 0x80, 0x90);
-	DrawUtf8(display, x0, content_h - GuiScale(27), content_w - 2 * pad,
-		line_h, "B: back", 0x80, 0x80, 0x90);
+	if (content_w < display->w / 2)
+		snprintf(footer, sizeof(footer), "A select  Y find  B back  L1/R1 width");
+	else
+		snprintf(footer, sizeof(footer), "A: select  Y: find  B: back  L1/R1: width");
+	DrawUtf8(display, x0, content_h - GuiScale(28), content_w - 2 * pad,
+		footer_line_h, footer, 0x80, 0x80, 0x90);
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -2606,6 +2610,8 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count, anchor;
+	int footer_h = GuiScale(40), footer_line_h = GuiScale(20);
+	char footer[96];
 	if (!g_help_active)
 		return;
 
@@ -2618,9 +2624,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
 		"Controls", 0xFF, 0xFF, 0xCC);
-	DrawUtf8(display, x0, GuiScale(44), panel_extent - GuiScale(8), line_h,
-		"L1: widen   R1: narrow", 0x80, 0x80, 0x90);
-	visible = (display->h - y0 - GuiScale(112)) / visual_line_h;
+	visible = (display->h - y0 - footer_h) / visual_line_h;
 	if (visible < 1) visible = 1;
 	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
 	if (anchor < 1) anchor = 1;
@@ -2667,14 +2671,14 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
 		DrawUtf8(display, panel.x + panel_extent - GuiScale(88),
-			display->h - GuiScale(108), GuiScale(80), line_h,
+			display->h - footer_h - GuiScale(8), GuiScale(80), line_h,
 			"more", 0x80, 0x80, 0x90);
-	DrawUtf8(display, x0, display->h - GuiScale(81), panel_extent - GuiScale(8),
-		line_h, "Up/Down: select", 0x80, 0x80, 0x90);
-	DrawUtf8(display, x0, display->h - GuiScale(54), panel_extent - GuiScale(8),
-		line_h, "Left/Right: fold", 0x80, 0x80, 0x90);
-	DrawUtf8(display, x0, display->h - GuiScale(27), panel_extent - GuiScale(8),
-		line_h, "B/Start: close", 0x80, 0x80, 0x90);
+	if (panel_extent < display->w / 2)
+		snprintf(footer, sizeof(footer), "D-pad nav/fold  L1/R1 width  B back");
+	else
+		snprintf(footer, sizeof(footer), "Up/Down: select  Left/Right: fold  L1/R1: width  B: back");
+	DrawUtf8(display, x0, display->h - GuiScale(28), panel_extent - GuiScale(8),
+		footer_line_h, footer, 0x80, 0x80, 0x90);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
