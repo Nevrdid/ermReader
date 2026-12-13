@@ -68,6 +68,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify incompatible fixed-layout pairs and odd final pages remain separate virtual stops with the expected scale; verify later compatible pairs are still grouped.
 - [ ] Verify horizontal D-pad panning still works on pages/spreads wider than the viewport and does not unexpectedly turn pages.
 - [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
+- [ ] Verify L1/R1 and L2/R2 enter at the requested top corner in LTR and RTL: next page top-left in LTR / top-right in RTL; previous page top-right in LTR / top-left in RTL. Repeat at all four reader rotations to confirm rotation-aware page progression is unchanged.
 - [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal and vertical layouts.
 - [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
 - [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
