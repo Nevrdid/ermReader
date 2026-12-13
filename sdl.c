@@ -143,7 +143,7 @@ static int g_continuous_view_w = 0, g_continuous_view_h = 0;
 static int g_continuous_rotation = -1;
 static int g_continuous_fit_method = -1;
 static double g_continuous_finescale = -1.0;
-static int g_continuous_spread_mode = -1, g_continuous_spread_vertical = -1;
+static int g_continuous_spread_mode = -1;
 static int g_continuous_cover_offset = -1, g_continuous_rtl = -1;
 static int g_continuous_reading_font_size = -1;
 static char g_continuous_reading_font[128] = "";
@@ -186,7 +186,7 @@ static const char	*g_help_lines[] = {
 	"Hotkey+Right   Rotate page counter-clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
-	"Hotkey+L1      Cycle single / dual horizontal / dual vertical",
+	"Hotkey+L1      Toggle single / dual-page horizontal",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
 	"Reading behaviour",
@@ -1686,12 +1686,11 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 	return TOC;
 }
 
-/* Horizontal spread order follows reading direction; vertical spreads
- * always retain document order. The optional cover offset leaves page 1
- * unpaired, then groups pages 2-3, 4-5, and so on. */
+/* Spread order follows reading direction. The optional cover offset leaves
+ * page 1 unpaired, then groups pages 2-3, 4-5, and so on. */
 static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
 {
-    return !rtd->spread_vertical && rtd->right_to_left;
+    return rtd->right_to_left;
 }
 
 /* Shoulder navigation follows the reader's vertical orientation and
@@ -1731,7 +1730,7 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
         ErmReader_PageSize(doc, doc->page_cur, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
             return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
-        if (rtd->spread_vertical) {
+        if (0) {
             fit_w = page_w;
             fit_h = page_h * 2.0;
         } else {
@@ -1875,7 +1874,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     }
     if (*lp < 0 || *rp < 0 || *lp >= doc->page_count || *rp >= doc->page_count)
         return 0;
-    *vertical = rtd->spread_vertical;
+    *vertical = 0;
     /* Horizontal RTL reverses the visual left/right order; vertical spreads
      * always retain document order. */
     if (LogicalSpreadOrderReversed(rtd)) {
@@ -2225,7 +2224,6 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 		|| g_continuous_fit_method != (int)doc->fit_method
 		|| g_continuous_finescale != doc->finescale
 		|| g_continuous_spread_mode != rtd->side_by_side
-		|| g_continuous_spread_vertical != rtd->spread_vertical
 		|| g_continuous_cover_offset != rtd->cover_page_offset
 		|| g_continuous_rtl != rtd->right_to_left
 		|| g_continuous_reading_font_size != rtd->reading_font_size
@@ -2292,7 +2290,6 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 	g_continuous_fit_method = (int)doc->fit_method;
 	g_continuous_finescale = doc->finescale;
 	g_continuous_spread_mode = rtd->side_by_side;
-	g_continuous_spread_vertical = rtd->spread_vertical;
 	g_continuous_cover_offset = rtd->cover_page_offset;
 	g_continuous_rtl = rtd->right_to_left;
 	g_continuous_reading_font_size = rtd->reading_font_size;
@@ -2529,7 +2526,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	layout_h = display->h * 0.75f;
 	/* In a spread, each EPUB page must be laid out for its own slot. */
 	if (rtd->side_by_side) {
-		if (rtd->spread_vertical)
+		if (0)
 			layout_h *= 0.5f;
 		else
 			layout_w *= 0.5f;
@@ -2894,13 +2891,13 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int x, y;
 	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[10][96], gui_size[24], reading_font[128];
-	const char *labels[10] = {
+	char row_text[9][96], gui_size[24], reading_font[128];
+	const char *labels[9] = {
 		"Night mode", "Reading direction", "Dual-page mode",
-		"Spread orientation", "Cover-page offset", "Reading font family",
-		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
+		"Cover-page offset", "Reading font family", "Page fit",
+		"Controller layout", "Rotate face buttons", "GUI font size"
 	};
-	const char *values[10];
+	const char *values[9];
 
 	if (panel_w < GuiScale(360)) panel_w = display->w - GuiScale(24);
 	if (panel_w > GuiScale(560)) panel_w = GuiScale(560);
@@ -2910,21 +2907,20 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	row_y = y + GuiScale(78);
 
 	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
-	values[9] = gui_size;
+	values[8] = gui_size;
 	snprintf(reading_font, sizeof(reading_font), "%s",
 		db_is_reflowable(doc->doc)
 			? (db_get_reading_font() ? db_get_reading_font() : "Default")
 			: "Not available");
-	values[5] = reading_font;
+	values[4] = reading_font;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
-	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
-	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	values[6] = doc->fit_method == HEIGHT ? "Height"
+	values[3] = rtd->cover_page_offset ? "On" : "Off";
+	values[5] = doc->fit_method == HEIGHT ? "Height"
 		: doc->fit_method == PAGE ? "Page" : "Width";
-	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
-	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
+	values[6] = rtd->xbox_layout ? "Xbox" : "Nintendo";
+	values[7] = rtd->face_buttons_rotate ? "On" : "Off";
 
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel,
@@ -2939,10 +2935,10 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
 		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 10; i++) {
+	for (i = 0; i < 9; i++) {
 		int item_y = row_y + i * row_gap;
-		int disabled = ((i == 3 || i == 4) && !rtd->side_by_side)
-			|| (i == 5 && !db_is_reflowable(doc->doc));
+		int disabled = (i == 3 && !rtd->side_by_side)
+			|| (i == 4 && !db_is_reflowable(doc->doc));
 		Uint8 color = disabled ? 0x70 : 0xD8;
 		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
 			labels[i], values[i]);
@@ -3001,12 +2997,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
-		g_options_selection = (g_options_selection + 9) % 10;
+		g_options_selection = (g_options_selection + 8) % 9;
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
-		g_options_selection = (g_options_selection + 1) % 10;
+		g_options_selection = (g_options_selection + 1) % 9;
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
@@ -3036,7 +3032,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 		case 3:
 			if (!rtd->side_by_side) break;
-			rtd->spread_vertical = !rtd->spread_vertical;
+			0 = !0;
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
@@ -3046,7 +3042,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			rtd->cover_page_offset = !rtd->cover_page_offset;
 			doc->xoffset = doc->yoffset = 0;
 			break;
-		case 5:
+		case 4:
 			if (!db_is_reflowable(doc->doc)) break;
 			if (db_cycle_reading_font(direction) == 0) {
 				const char *family = db_get_reading_font();
@@ -3056,7 +3052,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 					*flags |= FLAG_QUIT;
 			}
 			break;
-		case 6:
+		case 5:
 			if (direction > 0)
 				doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
 					: doc->fit_method == HEIGHT ? PAGE : WIDTH;
@@ -3066,13 +3062,13 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
 			break;
-		case 7:
+		case 6:
 			rtd->xbox_layout = !rtd->xbox_layout;
 			break;
-		case 8:
+		case 7:
 			rtd->face_buttons_rotate = !rtd->face_buttons_rotate;
 			break;
-		case 9:
+		case 8:
 			rtd->gui_font_size += direction * 2;
 			if (rtd->gui_font_size < 14) rtd->gui_font_size = 14;
 			if (rtd->gui_font_size > 30) rtd->gui_font_size = 30;
@@ -3082,9 +3078,9 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (g_options_selection == 6)
+	if (g_options_selection == 5)
 		ErmReader_SaveDocumentState(doc);
-	if (g_options_selection <= 6)
+	if (g_options_selection <= 5)
 		*flags |= FLAG_RENDER;
 	else
 		*flags |= FLAG_OVERLAY;
@@ -3292,18 +3288,9 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			if (!rtd->side_by_side) {
-				rtd->side_by_side = 1;
-				rtd->spread_vertical = false;
-				ShowActionMessage("Dual-page horizontal");
-			} else if (!rtd->spread_vertical) {
-				rtd->spread_vertical = true;
-				ShowActionMessage("Dual-page vertical");
-			} else {
-				rtd->side_by_side = 0;
-				rtd->spread_vertical = false;
-				ShowActionMessage("Single-page mode");
-			}
+			rtd->side_by_side = !rtd->side_by_side;
+			ShowActionMessage(rtd->side_by_side
+				? "Dual-page horizontal" : "Single-page mode");
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
