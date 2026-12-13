@@ -2148,6 +2148,94 @@ static int RenderLogicalPageRegion(ErmReader_RTD *rtd, SDL_Surface *display,
         DstPixel(display, dst_x, dst_y), display->pitch);
 }
 
+/* Clear only pixels not covered by the page rectangles. MuPDF clears each
+ * rendered page crop to its paper colour, so a full-frame clear first would
+ * traverse most of the framebuffer twice on a page-sized view. */
+static void FillBackgroundOutsidePages(ErmReader_RTD *rtd, SDL_Surface *display,
+    const SDL_Rect *pages, int page_count)
+{
+    SDL_Rect clipped[2];
+    int xs[6], nx = 0, count = 0, i, j;
+    Uint32 color;
+
+    if (!display)
+        return;
+    color = SDL_MapRGB(display->format,
+        rtd->night ? 0x00 : rtd->c_background.r,
+        rtd->night ? 0x00 : rtd->c_background.g,
+        rtd->night ? 0x00 : rtd->c_background.b);
+
+    xs[nx++] = 0;
+    xs[nx++] = display->w;
+    if (page_count > 2) page_count = 2;
+    for (i = 0; i < page_count; i++) {
+        int x1 = pages[i].x < 0 ? 0 : pages[i].x;
+        int y1 = pages[i].y < 0 ? 0 : pages[i].y;
+        int x2 = pages[i].x + pages[i].w;
+        int y2 = pages[i].y + pages[i].h;
+        if (x2 > display->w) x2 = display->w;
+        if (y2 > display->h) y2 = display->h;
+        if (x1 >= x2 || y1 >= y2)
+            continue;
+        clipped[count].x = x1;
+        clipped[count].y = y1;
+        clipped[count].w = x2 - x1;
+        clipped[count].h = y2 - y1;
+        xs[nx++] = x1;
+        xs[nx++] = x2;
+        count++;
+    }
+
+    /* Sort and deduplicate the at-most-six horizontal boundaries. */
+    for (i = 1; i < nx; i++) {
+        int value = xs[i];
+        j = i;
+        while (j > 0 && xs[j - 1] > value) {
+            xs[j] = xs[j - 1];
+            j--;
+        }
+        xs[j] = value;
+    }
+    for (i = 1, j = 1; i < nx; i++)
+        if (xs[i] != xs[j - 1])
+            xs[j++] = xs[i];
+    nx = j;
+
+    for (i = 0; i + 1 < nx; i++) {
+        int x1 = xs[i], x2 = xs[i + 1];
+        int y1[2], y2[2], intervals = 0, cursor = 0, k;
+        SDL_Rect fill;
+        if (x1 >= x2)
+            continue;
+        for (j = 0; j < count; j++) {
+            if (clipped[j].x <= x1
+                && clipped[j].x + clipped[j].w >= x2) {
+                y1[intervals] = clipped[j].y;
+                y2[intervals] = clipped[j].y + clipped[j].h;
+                intervals++;
+            }
+        }
+        if (intervals == 2 && y1[0] > y1[1]) {
+            int t = y1[0]; y1[0] = y1[1]; y1[1] = t;
+            t = y2[0]; y2[0] = y2[1]; y2[1] = t;
+        }
+        for (k = 0; k < intervals; k++) {
+            if (y1[k] > cursor) {
+                fill.x = x1; fill.y = cursor;
+                fill.w = x2 - x1; fill.h = y1[k] - cursor;
+                SDL_FillRect(display, &fill, color);
+            }
+            if (y2[k] > cursor)
+                cursor = y2[k];
+        }
+        if (cursor < display->h) {
+            fill.x = x1; fill.y = cursor;
+            fill.w = x2 - x1; fill.h = display->h - cursor;
+            SDL_FillRect(display, &fill, color);
+        }
+    }
+}
+
 static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
     int page, int px, int py, int pw, int ph, double scale, int *failed_page)
 {
@@ -2200,15 +2288,27 @@ static int RenderLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display,
     else if (doc->yoffset > spread_h - display->h) doc->yoffset = spread_h - display->h;
     ox = (spread_w < display->w ? (display->w - spread_w) / 2 : 0) - doc->xoffset;
     oy = (spread_h < display->h ? (display->h - spread_h) / 2 : 0) - doc->yoffset;
-    if (vertical) {
-        RenderLogicalSpreadPage(rtd, display, lp, ox + (spread_w - lw) / 2,
-            oy, lw, lh, scale, failed_page);
-        RenderLogicalSpreadPage(rtd, display, rp, ox + (spread_w - rw) / 2,
-            oy + lh, rw, rh, scale, failed_page);
-    } else {
-        RenderLogicalSpreadPage(rtd, display, lp, ox, oy + (spread_h - lh) / 2,
+    {
+        SDL_Rect pages[2];
+        if (vertical) {
+            pages[0].x = ox + (spread_w - lw) / 2;
+            pages[0].y = oy;
+            pages[0].w = lw; pages[0].h = lh;
+            pages[1].x = ox + (spread_w - rw) / 2;
+            pages[1].y = oy + lh;
+            pages[1].w = rw; pages[1].h = rh;
+        } else {
+            pages[0].x = ox;
+            pages[0].y = oy + (spread_h - lh) / 2;
+            pages[0].w = lw; pages[0].h = lh;
+            pages[1].x = ox + lw;
+            pages[1].y = oy + (spread_h - rh) / 2;
+            pages[1].w = rw; pages[1].h = rh;
+        }
+        FillBackgroundOutsidePages(rtd, display, pages, 2);
+        RenderLogicalSpreadPage(rtd, display, lp, pages[0].x, pages[0].y,
             lw, lh, scale, failed_page);
-        RenderLogicalSpreadPage(rtd, display, rp, ox + lw, oy + (spread_h - rh) / 2,
+        RenderLogicalSpreadPage(rtd, display, rp, pages[1].x, pages[1].y,
             rw, rh, scale, failed_page);
     }
     return 1;
@@ -2242,6 +2342,12 @@ static int RenderLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, int *f
 	y1 = page_y < 0 ? 0 : page_y;
 	x2 = page_x + page_w > display->w ? display->w : page_x + page_w;
 	y2 = page_y + page_h > display->h ? display->h : page_y + page_h;
+	{
+        SDL_Rect page_rect;
+        page_rect.x = page_x; page_rect.y = page_y;
+        page_rect.w = page_w; page_rect.h = page_h;
+        FillBackgroundOutsidePages(rtd, display, &page_rect, 1);
+    }
 	if (x1 < x2 && y1 < y2) {
         int result = RenderLogicalPageRegion(rtd, display, doc->page_cur,
             page_w, page_h, scale, x1 - page_x, y1 - page_y,
@@ -2429,10 +2535,6 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				return -1;
 			}
 		}
-		SDL_FillRect(display, NULL, SDL_MapRGB(display->format,
-			rtd->night ? 0x00 : rtd->c_background.r,
-			rtd->night ? 0x00 : rtd->c_background.g,
-			rtd->night ? 0x00 : rtd->c_background.b));
 		if (!(rtd->side_by_side && doc->page_count > 1
 			&& RenderLogicalPDFSpread(rtd, display, failed_page)))
 			(void)RenderLogicalPDFPage(rtd, display, failed_page);
