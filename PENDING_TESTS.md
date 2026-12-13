@@ -70,6 +70,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
 - [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal and vertical layouts.
 - [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
+- [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
 
