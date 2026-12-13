@@ -54,9 +54,9 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Scrolling and page geometry
 
-- Add continuous vertical and horizontal scrolling in single-page and dual-page layouts. Coordinate page-turn entry behaviour with the continuous-scroll model so moving between pages/spreads preserves a sensible reading position.
+- Validate the initial continuous vertical-scrolling implementation across single-page, horizontal-spread, and vertical-spread layouts. Preserve horizontal panning for oversized pages/spreads; consider continuous horizontal scrolling separately after the vertical model is proven on-device. Coordinate shoulder/page navigation with the continuous viewport so transitions preserve a sensible reading position.
 - Treat the Phase 4 geometry/cache and rendering work as prerequisites for smooth continuous scrolling on slower devices: cached page bounds, reusable display lists, strip/tile rendering, and a content framebuffer that survives overlay-only updates. Without these, scrolling risks repeatedly loading pages and rerasterising the entire viewport on Cortex-A53-class hardware.
-- Implement strip/tile rendering so scrolling can reuse rasterised content instead of rerendering the full viewport. A strip or tile larger than the viewport (for example, around 1.5 screen-heights for vertical movement) can be blitted as the viewport advances, with new regions rendered as needed.
+- After validating the prototype's visual behaviour and target-device cost, implement strip/tile rendering so scrolling can reuse rasterised content instead of rerendering the full viewport. A strip or tile larger than the viewport (for example, around 1.5 screen-heights for vertical movement) can be blitted as the viewport advances, with new regions rendered as needed.
 - Add automatic page/content crop using MuPDF's `fz_new_bbox_device` during backend page setup. Feed the cropped bounds into the same geometry used by fitting, scrolling, and spread calculations.
 - Use a stable crop strategy per document (for example, a union of bounds sampled across pages) rather than independently changing the crop on every page; per-page crop changes can make the layout jump while navigating.
 
