@@ -1185,10 +1185,12 @@ static void	SyncTOCToPage(ErmReader_RTD *rtd, int page)
 
 	CollapseTOCBranches(g_toc);
 	g_toc_sel = 0;
-	RebuildTOCFlat();
 	FindTOCForPage(rtd, g_toc, page, &best, &best_page, &best_depth, 0);
 	if (!best)
+	{
+		RebuildTOCFlat();
 		return;
+	}
 
 	OpenTOCPath(g_toc, best);
 	RebuildTOCFlat();
