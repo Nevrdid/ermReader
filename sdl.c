@@ -3329,10 +3329,8 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
 			rtd->right_to_left = !rtd->right_to_left;
 			ShowActionMessage(rtd->right_to_left ? "Manga mode" : "Regular mode");
-			if (rtd->side_by_side && doc->page_count > 1)
-				doc->xoffset = doc->yoffset = 0;
-			else
-				SetLogicalPageStart(rtd, display);
+			/* Reading direction changes page ordering, not the current viewport.
+			 * Keep the user's pan position when toggling RTL/LTR. */
 			ErmReader_SaveSettings(rtd);
 			*flags |= FLAG_RENDER;
 			break;
