@@ -2485,13 +2485,9 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	doc = rtd->doc;
 	layout_w = display->w * 0.75f;
 	layout_h = display->h * 0.75f;
-	/* In a spread, each EPUB page must be laid out for its own slot. */
-	if (rtd->side_by_side) {
-		if (0)
-			layout_h *= 0.5f;
-		else
-			layout_w *= 0.5f;
-	}
+	/* In a horizontal spread, each EPUB page uses half the viewport width. */
+	if (rtd->side_by_side)
+		layout_w *= 0.5f;
 	page = doc->page_cur;
 	count = db_layout(doc->doc, &page, layout_w, layout_h,
 		(float)(rtd->reading_font_size >= 8 && rtd->reading_font_size <= 32
