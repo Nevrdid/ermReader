@@ -3024,11 +3024,9 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			rtd->night = !rtd->night;
 			break;
 		case 1:
+			/* Changing reading direction affects progression, not the current
+			 * viewport. Keep the same page and pan position. */
 			rtd->right_to_left = !rtd->right_to_left;
-			if (rtd->side_by_side && doc->page_count > 1)
-				doc->xoffset = doc->yoffset = 0;
-			else
-				SetLogicalPageStart(rtd, display);
 			break;
 		case 2:
 			rtd->side_by_side = !rtd->side_by_side;
