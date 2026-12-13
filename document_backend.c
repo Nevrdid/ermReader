@@ -425,6 +425,53 @@ static void load_user_css(fz_context *ctx)
 	free(css);
 }
 
+/* Opt-in Linux memory diagnostics. MuPDF does not expose a stable public
+ * API for querying live store occupancy, so report its configured limit and
+ * separately identify process RSS and allocations owned by this backend. */
+static int memory_diagnostics_enabled(void)
+{
+	const char *value = getenv("ERMREADER_MEMORY_DIAGNOSTICS");
+	return value && *value && strcmp(value, "0") != 0;
+}
+
+void db_memory_report(db_doc *d, const char *tag, size_t app_estimated_bytes)
+{
+	FILE *status;
+	char line[256];
+	unsigned long rss = 0, hwm = 0, anon = 0, file = 0, data = 0;
+	size_t metadata = 0;
+	int lists = 0, i;
+
+	if (!memory_diagnostics_enabled())
+		return;
+	status = fopen("/proc/self/status", "r");
+	if (status) {
+		while (fgets(line, sizeof(line), status)) {
+			unsigned long value;
+			if (sscanf(line, "VmRSS: %lu kB", &value) == 1) rss = value;
+			else if (sscanf(line, "VmHWM: %lu kB", &value) == 1) hwm = value;
+			else if (sscanf(line, "RssAnon: %lu kB", &value) == 1) anon = value;
+			else if (sscanf(line, "RssFile: %lu kB", &value) == 1) file = value;
+			else if (sscanf(line, "VmData: %lu kB", &value) == 1) data = value;
+		}
+		fclose(status);
+	}
+	if (d) {
+		metadata = sizeof(*d)
+			+ (size_t)d->page_count * (2u * sizeof(unsigned char)
+				+ sizeof(fz_rect) + sizeof(unsigned char));
+		for (i = 0; i < DB_DISPLAY_LIST_CACHE_SIZE; i++)
+			if (d->list_cache[i]) lists++;
+	}
+	fprintf(stderr,
+		"ermReader memory [%s]: RSS=%lu KiB (anon=%lu file=%lu) HWM=%lu KiB data=%lu KiB; "
+		"MuPDF store limit=%zu MiB/context x2, backend metadata~%zu KiB, "
+		"display-lists=%d/%d, app surfaces/text/geometry estimate~%zu KiB\n",
+		tag ? tag : "checkpoint", rss, anon, file, hwm, data,
+		g_store >> 20, metadata >> 10, lists, DB_DISPLAY_LIST_CACHE_SIZE,
+		app_estimated_bytes >> 10);
+}
+
 void db_configure(size_t store_bytes, int aa_bits)
 {
 	if (store_bytes)
@@ -656,6 +703,7 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 	}
 	free(p);
 	*out = d;
+	db_memory_report(d, "document-open", 0);
 	return DB_OPEN_OK;
 }
 
@@ -978,6 +1026,8 @@ static int ensure_page(db_doc *d, int pageno)
 	d->list = list;
 	d->list_page = pageno;
 	d->last_error[0] = 0;
+	if (d->list_cache_clock <= DB_DISPLAY_LIST_CACHE_SIZE)
+		db_memory_report(d, "display-list-built", 0);
 	return 0;
 }
 
