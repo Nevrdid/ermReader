@@ -2579,7 +2579,13 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		{
 			if (*failed_page < 0)
 			{
+				SDL_Rect failed = { 0, 0, display->w, display->h };
 				*failed_page = doc->page_cur;
+				SDL_FillRect(display, &failed,
+					SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
+				DrawString(display, 8, 8, "Document layout failed",
+					SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
+				g_rendered_content_this_frame = true;
 				fprintf(stderr, "ermReader: cannot build continuous document geometry\\n");
 			}
 		}
