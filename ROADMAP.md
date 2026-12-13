@@ -26,9 +26,9 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Correctness and interaction
 
-- Verify the current page-turn entry rule across compatible spreads, incompatible fixed pairs, LTR/RTL, both spread orientations, and viewport edges. See [PENDING_TESTS.md](PENDING_TESTS.md).
+- Verify the current page-turn entry rule across compatible spreads, incompatible fixed pairs, LTR/RTL, horizontal spreads, and viewport edges. See [PENDING_TESTS.md](PENDING_TESTS.md).
 - For a compatible destination spread, choose the page whose rendered centre is furthest toward the top; when vertical centres tie, choose the page furthest toward the reading side (right in LTR, left in RTL). Enter at that page's reading-side top corner. Keep this rule consistent with the spread's actual rendered geometry rather than assuming equal-sized pages.
-- Adaptive spread pairing is based on the original consecutive page slots (1–2, 3–4, etc.); do not shift pages across slots to find a better match. For horizontal spreads compare rendered heights; for vertical spreads compare rendered widths. A small tolerance (currently intended to be at most 2 logical pixels at unzoomed fit scale) avoids rejecting pairs due to rounding. Zoom must not change which pages are paired.
+- Adaptive spread pairing is based on the original consecutive page slots (1–2, 3–4, etc.); do not shift pages across slots to find a better match. For horizontal spreads compare rendered heights. A small tolerance (currently intended to be at most 2 logical pixels at unzoomed fit scale) avoids rejecting pairs due to rounding. Zoom must not change which pages are paired.
 - If a fixed pair is incompatible on its stacking axis, treat both pages as separate navigation stops and fit each as one slot of the virtual spread so its apparent scale remains consistent with dual-page reading. Compatible pairs may differ on the non-stacking axis; the full spread remains scrollable, even if the partner initially extends beyond the viewport.
 - Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and L1/R1 page-turn positioning.
 - Revisit page-turn entry points so navigation can continue from where the previous page/spread was exited rather than always using a fixed corner. Coordinate this with continuous scrolling, including bottom-entry behaviour.
@@ -66,7 +66,7 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Formats and document preferences
 
-- Consider persisting dual-page mode and spread orientation per document rather than only globally.
+- Consider persisting dual-page mode per document rather than only globally.
 
 ### Reading tools and presentation
 
