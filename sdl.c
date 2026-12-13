@@ -992,6 +992,9 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 	
 	FreeTOC( g_toc );
 	g_toc = NULL;
+	/* Do not leave flattened entries pointing into the freed tree if a
+	 * subsequent allocation fails during this rebuild. */
+	RebuildTOCFlat();
 	n = db_outline_load( rtd->doc->doc, &items );
 	g_toc = calloc( 1, sizeof( *g_toc ) );
 	if (!g_toc)
