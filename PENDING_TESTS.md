@@ -72,7 +72,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
-- [ ] With `ERMREADER_MEMORY_DIAGNOSTICS=1`, capture RSS/HWM after document open, initial display-list creation, first render, continuous-geometry build, and 90° rotation for a light and a large PDF; compare before/after rotation and report whether RSS remains elevated after the resize.
+- [ ] With `ERMREADER_MEMORY_DIAGNOSTICS=1`, capture RSS/HWM and both MuPDF store dumps after document open, initial display-list creation, first render, continuous-geometry build, periodically while traversing a large PDF, and around 90° rotation; compare a light and a large PDF and report whether RSS remains elevated after the resize.
 
 ## Phase 4 — Rendering and performance
 
