@@ -40,6 +40,13 @@ struct db_doc {
 	unsigned long long list_cache_used[DB_DISPLAY_LIST_CACHE_SIZE];
 	unsigned long long list_cache_clock;
 	fz_rect		bounds;		/* page bounds (may not start at 0,0) */
+	/* Keep the same reflow anchor across layout-only changes. Re-capture it
+	 * only after the reader moves to a different page. */
+	fz_bookmark	reflow_bookmark;
+	fz_location	reflow_location;
+	int		reflow_bookmark_page;
+	int		reflow_chapter_pages;
+	int		reflow_bookmark_valid;
 };
 
 static fz_context *g_ctx;
@@ -822,10 +829,25 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	{
 		old_location = fz_make_location(-1, -1);
 		if (d->page_count > 0) {
-			old_location = fz_location_from_page_number(ctx, d->doc, old_page);
-			if (old_location.chapter >= 0) {
-				old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
-				bookmark = fz_make_bookmark(ctx, d->doc, old_location);
+			/* A layout switch changes pagination. Reusing the bookmark from
+			 * the last user-selected page avoids snapping to each new page's
+			 * start and progressively drifting through the chapter. */
+			if (d->reflow_bookmark_valid
+				&& old_page == d->reflow_bookmark_page) {
+				old_location = d->reflow_location;
+				old_chapter_pages = d->reflow_chapter_pages;
+				bookmark = d->reflow_bookmark;
+			} else {
+				old_location = fz_location_from_page_number(ctx, d->doc, old_page);
+				if (old_location.chapter >= 0) {
+					old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
+					bookmark = fz_make_bookmark(ctx, d->doc, old_location);
+					d->reflow_location = old_location;
+					d->reflow_chapter_pages = old_chapter_pages;
+					d->reflow_bookmark = bookmark;
+					d->reflow_bookmark_page = old_page;
+					d->reflow_bookmark_valid = 1;
+				}
 			}
 		}
 		/* Style the existing reflowable document before laying it out.
@@ -900,6 +922,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	if (new_page < 0) new_page = 0;
 	if (new_page >= new_count) new_page = new_count - 1;
 	*page = new_page;
+	if (d->reflow_bookmark_valid)
+		d->reflow_bookmark_page = new_page;
 	d->last_error[0] = 0;
 	return new_count;
 }
