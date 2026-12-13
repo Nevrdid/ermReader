@@ -1516,6 +1516,8 @@ int db_outline_load(db_doc *d, db_outline_item **items)
 	vec_t v = { NULL, 0, 0 };
 	int ok = 1;
 
+	if (!items)
+		return 0;
 	*items = NULL;
 	if (!d)
 		return 0;
