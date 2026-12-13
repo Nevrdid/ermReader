@@ -138,7 +138,18 @@ static int PrintPageCount( const char *document )
 		fprintf( stderr, "ermReader: %s\n", log_message );
 		return OpenExitCode( result );
 	}
-	printf( "%d\n", db_page_count( doc ) );
+	{
+		int count = db_count_pages(doc);
+		if (count < 0) {
+			snprintf(log_message, sizeof(log_message), "Cannot count pages in '%s': %s",
+				document, db_error_message(doc));
+			db_close(doc);
+			ErmReader_LogMessage(log_message);
+			fprintf(stderr, "ermReader: %s\n", log_message);
+			return ERMREADER_EXIT_OPEN_ERROR;
+		}
+		printf("%d\n", count);
+	}
 	db_close( doc );
 	return 0;
 }
@@ -158,10 +169,16 @@ static int ExportImage( const char *document, const char *out, int page, int max
 			document, message[0] ? message : "unknown error" );
 		rc = OpenExitCode( result );
 	}
-	else if (page > db_page_count( doc ))
+	else if (db_count_pages(doc) < 0)
 	{
-		snprintf( log_message, sizeof( log_message ), "'%s' has %d page(s); page %d was requested",
-			document, db_page_count( doc ), page );
+		snprintf(log_message, sizeof(log_message), "Cannot count pages in '%s': %s",
+			document, db_error_message(doc));
+		rc = ERMREADER_EXIT_OPEN_ERROR;
+	}
+	else if (page > db_page_count(doc))
+	{
+		snprintf(log_message, sizeof(log_message), "'%s' has %d page(s); page %d was requested",
+			document, db_page_count(doc), page);
 		rc = ERMREADER_EXIT_USAGE;
 	}
 	else
