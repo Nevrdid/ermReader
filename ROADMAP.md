@@ -60,6 +60,10 @@ This file describes work that is still ahead. Completed features and implementat
 - Add automatic page/content crop using MuPDF's `fz_new_bbox_device` during backend page setup. Feed the cropped bounds into the same geometry used by fitting, scrolling, and spread calculations.
 - Use a stable crop strategy per document (for example, a union of bounds sampled across pages) rather than independently changing the crop on every page; per-page crop changes can make the layout jump while navigating.
 
+### Lightweight mode for memory-constrained devices
+
+- Consider an opt-in lightweight mode for devices with very limited RAM (for example, 128 MiB): avoid eager whole-document page counting, use a smaller MuPDF store/cache limit, and consider disabling the TOC if its outline/destination data has a meaningful memory cost. Keep normal mode as the default; measure each trade-off before choosing defaults or removing functionality.
+
 ### Formats and document preferences
 
 - Consider persisting dual-page mode and spread orientation per document rather than only globally.
@@ -81,7 +85,7 @@ This file describes work that is still ahead. Completed features and implementat
 ### Fonts and EPUB/reflowable documents
 
 - Verify that a selected external font family actually loads in a real EPUB through the generated `@font-face` rules using `file://` URLs. If MuPDF's HTML resource resolver does not support those absolute file URLs, integrate the catalogue through `fz_install_load_system_font_funcs` instead. Confirm CJK and Arabic glyph coverage on target builds.
-- Avoid laying out reflowable documents twice at open: `db_open` currently performs an A4 layout for page counting, then the viewport layout immediately replaces it. Pass the target dimensions into open or defer the initial layout until the viewport is known.
+- Defer reflowable-document layout until the actual reader viewport is known; avoid the provisional A4 layout and its full-book page count at open. Keep exact page counting available to explicit CLI requests such as `-page-count`.
 - Preserve selected and expanded TOC entries across EPUB/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
