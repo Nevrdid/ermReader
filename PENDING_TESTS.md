@@ -72,7 +72,6 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
-- [ ] With `ERMREADER_MEMORY_DIAGNOSTICS=1`, capture RSS/HWM, PSS, private/shared clean/dirty pages, swap, and both MuPDF store dumps at the staged startup checkpoints (before MuPDF context creation, after context creation, after `fz_open_document`, after EPUB layout, after page counting, and after backend metadata allocation), then after display-list creation and first render. Repeat while traversing a large EPUB/PDF and around 90° rotation; compare a light and a large document.
 
 ## Phase 4 — Rendering and performance
 
