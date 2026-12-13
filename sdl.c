@@ -1694,8 +1694,8 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return !rtd->spread_vertical && rtd->right_to_left;
 }
 
-/* L1/R1 and L2/R2 have their own rotation/RTL progression rules.
- * The D-pad is already mapped to logical reader directions before page turns. */
+/* Shoulder navigation follows the reader's rotation and RTL progression.
+ * D-pad input is reserved for continuous vertical scrolling and horizontal panning. */
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 {
 	int rotation = rtd->doc->rotation & 3;
@@ -2117,9 +2117,9 @@ static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
     }
 }
 
-/* Build a single navigation stop using the exact same spread-pairing
- * decision as the legacy renderer. A failed/incompatible pair becomes one
- * virtual slot, matching LogicalPDFPageScale(). */
+/* Build one continuous-layout group using the same spread-pairing decision
+ * as shoulder navigation and page indicators. An incompatible pair becomes
+ * two individual virtual slots, each using the dual-page slot scale. */
 static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	int page, int pages[2], int widths[2], int heights[2],
 	int *count, int *spread_w, int *spread_h, int *vertical, double *scale)
