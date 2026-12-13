@@ -3175,6 +3175,20 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			wh = 480;
 		}
 		
+		/* SDL reads SDL_RENDER_DRIVER and SDL_RENDER_VSYNC from the process
+		 * environment as hints. Do not set either here: launchers must be able
+		 * to choose per-device defaults. Read them back for diagnostics before
+		 * SDL_CreateRenderer consumes them. */
+		{
+			const char *renderer_hint = SDL_GetHint( SDL_HINT_RENDER_DRIVER );
+			const char *vsync_hint = SDL_GetHint( SDL_HINT_RENDER_VSYNC );
+			fprintf( stderr, "SDL renderer preference: %s\n",
+				 renderer_hint && *renderer_hint ? renderer_hint : "(SDL default)" );
+			fprintf( stderr, "SDL VSync preference: %s\n",
+				 vsync_hint && *vsync_hint
+					? (SDL_GetHintBoolean( SDL_HINT_RENDER_VSYNC, SDL_FALSE ) ? "on" : "off")
+					: "(SDL default: off)" );
+		}
 		SDL_SetHint( SDL_HINT_RENDER_SCALE_QUALITY, "0" );
 		g_window = SDL_CreateWindow( "ermReader - the document reader", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ww, wh, wflags );
 		g_renderer = g_window ? SDL_CreateRenderer( g_window, -1, 0 ) : NULL;
@@ -3184,8 +3198,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			const char *video_driver = SDL_GetCurrentVideoDriver();
 			fprintf( stderr, "SDL video driver: %s\n", video_driver ? video_driver : "(none)" );
 			if (SDL_GetRendererInfo( g_renderer, &info ) == 0)
+			{
 				fprintf( stderr, "SDL renderer: %s (flags=0x%08x, max texture=%dx%d)\n",
 					info.name ? info.name : "(unknown)", info.flags, info.max_texture_width, info.max_texture_height );
+				fprintf( stderr, "SDL VSync active: %s\n",
+					(info.flags & SDL_RENDERER_PRESENTVSYNC) ? "yes" : "no" );
+			}
 			else
 				fprintf( stderr, "SDL_GetRendererInfo failed: %s\n", SDL_GetError() );
 		}
