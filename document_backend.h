@@ -27,7 +27,8 @@ typedef enum {
 typedef enum { DB_FMT_XRGB8888 = 0 } db_format;
 typedef struct {
 	char *title;
-	int page, level;
+	char *uri;
+	int level;
 } db_outline_item;
 void db_configure(size_t store_bytes, int aa_bits);
 /* Select a built-in reading family (serif, sans-serif, monospace) or a readable
@@ -61,6 +62,8 @@ int db_render(db_doc *d, int page, float scale, int night,
  * failure db_error_message() describes the problem. */
 int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path);
 int db_outline_load(db_doc *d, db_outline_item **items);
+/* Resolve an outline URI to a 0-based page number; returns -1 if unavailable. */
+int db_outline_resolve_page(db_doc *d, const char *uri);
 void db_outline_free(db_outline_item *items, int count);
 
 /* A batch of UI text to render through MuPDF's HTML layout engine.
