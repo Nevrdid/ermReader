@@ -362,6 +362,8 @@ static void	DestroyFramebuffer( void )
 
 /* (Re)create the framebuffer and its textures; 0 on success.
  * Keep the current set alive until every replacement resource is ready. */
+static size_t ReaderEstimatedMemoryBytes(void);
+
 static int	CreateFramebuffer( int w, int h )
 {
 	SDL_Surface *fb = NULL, *overlay_fb = NULL;
@@ -383,6 +385,9 @@ static int	CreateFramebuffer( int w, int h )
 		|| SDL_SetTextureBlendMode(overlay_texture, SDL_BLENDMODE_BLEND) != 0)
 		goto fail;
 
+	/* Capture the transient overlap while old and replacement resources coexist. */
+	db_memory_report(NULL, "framebuffer-replacement-peak",
+		ReaderEstimatedMemoryBytes() + (size_t)w * (size_t)h * 16u);
 	/* Commit the complete replacement only after all allocations succeed. */
 	DestroyFramebuffer();
 	g_fb = fb;
