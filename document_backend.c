@@ -1053,7 +1053,8 @@ static int ensure_page(db_doc *d, int pageno)
 	d->list = list;
 	d->list_page = pageno;
 	d->last_error[0] = 0;
-	if (d->list_cache_clock <= DB_DISPLAY_LIST_CACHE_SIZE)
+	if (d->list_cache_clock <= DB_DISPLAY_LIST_CACHE_SIZE
+		|| d->list_cache_clock % 8u == 0)
 		db_memory_report(d, "display-list-built", 0);
 	return 0;
 }
