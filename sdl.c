@@ -2408,221 +2408,221 @@ render_error:
  * decision as the legacy renderer. A failed/incompatible pair becomes one
  * virtual slot, matching LogicalPDFPageScale(). */
 static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
-\tint page, int pages[2], int widths[2], int heights[2],
-\tint *count, int *spread_w, int *spread_h, int *vertical, double *scale)
+	int page, int pages[2], int widths[2], int heights[2],
+	int *count, int *spread_w, int *spread_h, int *vertical, double *scale)
 {
-\tErmReader_Document *doc = rtd->doc;
-\tint saved_page = doc->page_cur;
-\tint lp, rp, lw, lh, rw, rh;
-\tint result = 0;
+	ErmReader_Document *doc = rtd->doc;
+	int saved_page = doc->page_cur;
+	int lp, rp, lw, lh, rw, rh;
+	int result = 0;
 
-\tdoc->page_cur = page;
-\tif (rtd->side_by_side && doc->page_count > 1
-\t\t&& GetLogicalSpreadMetrics(rtd, display, scale, &lp, &rp,
-\t\t\t&lw, &lh, &rw, &rh, vertical))
-\t{
-\t\tpages[0] = lp; pages[1] = rp;
-\t\twidths[0] = lw; widths[1] = rw;
-\t\theights[0] = lh; heights[1] = rh;
-\t\t*count = 2;
-\t\t*spread_w = *vertical ? (lw > rw ? lw : rw) : lw + rw;
-\t\t*spread_h = *vertical ? lh + rh : (lh > rh ? lh : rh);
-\t\tresult = 1;
-\t}
-\telse
-\t{
-\t\tint w, h;
-\t\t*scale = LogicalPDFPageScale(rtd, display);
-\t\tif (!db_device_size(doc->doc, page, (float)*scale, &w, &h))
-\t\t{
-\t\t\tpages[0] = page; pages[1] = -1;
-\t\t\twidths[0] = w; heights[0] = h;
-\t\t\twidths[1] = heights[1] = 0;
-\t\t\t*count = 1;
-\t\t\t*spread_w = w; *spread_h = h;
-\t\t\t*vertical = 0;
-\t\t\tresult = 1;
-\t\t}
-\t}
-\tdoc->page_cur = saved_page;
-\treturn result;
+	doc->page_cur = page;
+	if (rtd->side_by_side && doc->page_count > 1
+		&& GetLogicalSpreadMetrics(rtd, display, scale, &lp, &rp,
+			&lw, &lh, &rw, &rh, vertical))
+	{
+		pages[0] = lp; pages[1] = rp;
+		widths[0] = lw; widths[1] = rw;
+		heights[0] = lh; heights[1] = rh;
+		*count = 2;
+		*spread_w = *vertical ? (lw > rw ? lw : rw) : lw + rw;
+		*spread_h = *vertical ? lh + rh : (lh > rh ? lh : rh);
+		result = 1;
+	}
+	else
+	{
+		int w, h;
+		*scale = LogicalPDFPageScale(rtd, display);
+		if (!db_device_size(doc->doc, page, (float)*scale, &w, &h))
+		{
+			pages[0] = page; pages[1] = -1;
+			widths[0] = w; heights[0] = h;
+			widths[1] = heights[1] = 0;
+			*count = 1;
+			*spread_w = w; *spread_h = h;
+			*vertical = 0;
+			result = 1;
+		}
+	}
+	doc->page_cur = saved_page;
+	return result;
 }
 
 static void InvalidateContinuousGeometry(void)
 {
-\tfree(g_continuous_pages);
-\tg_continuous_pages = NULL;
-\tg_continuous_page_count = 0;
-\tg_continuous_document_height = 0.0;
-\tg_continuous_scroll_initialized = false;
-\tg_continuous_anchor_page = -1;
+	free(g_continuous_pages);
+	g_continuous_pages = NULL;
+	g_continuous_page_count = 0;
+	g_continuous_document_height = 0.0;
+	g_continuous_scroll_initialized = false;
+	g_continuous_anchor_page = -1;
 }
 
 static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-\tErmReader_Document *doc = rtd->doc;
-\tint page, count, pages[2], widths[2], heights[2], spread_w, spread_h, vertical;
-\tdouble scale, y = 0.0;
-\tint changed = !g_continuous_pages
-\t\t|| g_continuous_page_count != doc->page_count
-\t\t|| g_continuous_view_w != display->w || g_continuous_view_h != display->h
-\t\t|| g_continuous_rotation != doc->rotation
-\t\t|| g_continuous_fit_method != (int)doc->fit_method
-\t\t|| g_continuous_finescale != doc->finescale
-\t\t|| g_continuous_spread_mode != rtd->side_by_side
-\t\t|| g_continuous_spread_vertical != rtd->spread_vertical
-\t\t|| g_continuous_cover_offset != rtd->cover_page_offset
-\t\t|| g_continuous_rtl != rtd->right_to_left;
+	ErmReader_Document *doc = rtd->doc;
+	int page, count, pages[2], widths[2], heights[2], spread_w, spread_h, vertical;
+	double scale, y = 0.0;
+	int changed = !g_continuous_pages
+		|| g_continuous_page_count != doc->page_count
+		|| g_continuous_view_w != display->w || g_continuous_view_h != display->h
+		|| g_continuous_rotation != doc->rotation
+		|| g_continuous_fit_method != (int)doc->fit_method
+		|| g_continuous_finescale != doc->finescale
+		|| g_continuous_spread_mode != rtd->side_by_side
+		|| g_continuous_spread_vertical != rtd->spread_vertical
+		|| g_continuous_cover_offset != rtd->cover_page_offset
+		|| g_continuous_rtl != rtd->right_to_left;
 
-\tif (!changed)
-\t\treturn 0;
-\tInvalidateContinuousGeometry();
-\tif (doc->page_count <= 0)
-\t\treturn -1;
-\tg_continuous_pages = (ContinuousPageGeometry *)calloc(
-\t\t(size_t)doc->page_count, sizeof(*g_continuous_pages));
-\tif (!g_continuous_pages)
-\t\treturn -1;
+	if (!changed)
+		return 0;
+	InvalidateContinuousGeometry();
+	if (doc->page_count <= 0)
+		return -1;
+	g_continuous_pages = (ContinuousPageGeometry *)calloc(
+		(size_t)doc->page_count, sizeof(*g_continuous_pages));
+	if (!g_continuous_pages)
+		return -1;
 
-\tfor (page = 0; page < doc->page_count; )
-\t{
-\t\tint i, next_page;
-\t\tif (!GetContinuousGroup(rtd, display, page, pages, widths, heights,
-\t\t\t&count, &spread_w, &spread_h, &vertical, &scale))
-\t\t{
-\t\t\tfree(g_continuous_pages);
-\t\t\tg_continuous_pages = NULL;
-\t\t\treturn -1;
-\t\t}
-\t\tfor (i = 0; i < count; i++)
-\t\t{
-\t\t\tContinuousPageGeometry *g = &g_continuous_pages[pages[i]];
-\t\t\tg->page_w = widths[i];
-\t\t\tg->page_h = heights[i];
-\t\t\tg->spread_w = spread_w;
-\t\t\tg->spread_h = spread_h;
-\t\t\tg->scale = scale;
-\t\t\tg->document_y = y;
-\t\t\tif (count == 1)
-\t\t\t{
-\t\t\t\tg->x_in_spread = 0;
-\t\t\t\tg->y_in_spread = 0;
-\t\t\t}
-\t\t\telse if (vertical)
-\t\t\t{
-\t\t\t\tg->x_in_spread = (spread_w - widths[i]) / 2;
-\t\t\t\tg->y_in_spread = i == 0 ? 0 : heights[0];
-\t\t\t}
-\t\t\telse
-\t\t\t{
-\t\t\t\tg->x_in_spread = i == 0 ? 0 : widths[0];
-\t\t\t\tg->y_in_spread = (spread_h - heights[i]) / 2;
-\t\t\t}
-\t\t}
-\t\tnext_page = page + 1;
-\t\tif (count == 2)
-\t\t\tnext_page = (pages[0] > pages[1] ? pages[0] : pages[1]) + 1;
-\t\ty += spread_h;
-\t\tif (next_page < doc->page_count)
-\t\t\ty += 12; /* A small, consistent gutter between pages/spreads. */
-\t\tpage = next_page;
-\t}
-\tg_continuous_page_count = doc->page_count;
-\tg_continuous_document_height = y;
-\tg_continuous_view_w = display->w;
-\tg_continuous_view_h = display->h;
-\tg_continuous_rotation = doc->rotation;
-\tg_continuous_fit_method = (int)doc->fit_method;
-\tg_continuous_finescale = doc->finescale;
-\tg_continuous_spread_mode = rtd->side_by_side;
-\tg_continuous_spread_vertical = rtd->spread_vertical;
-\tg_continuous_cover_offset = rtd->cover_page_offset;
-\tg_continuous_rtl = rtd->right_to_left;
-\tg_continuous_scroll_initialized = false;
-\treturn 0;
+	for (page = 0; page < doc->page_count; )
+	{
+		int i, next_page;
+		if (!GetContinuousGroup(rtd, display, page, pages, widths, heights,
+			&count, &spread_w, &spread_h, &vertical, &scale))
+		{
+			free(g_continuous_pages);
+			g_continuous_pages = NULL;
+			return -1;
+		}
+		for (i = 0; i < count; i++)
+		{
+			ContinuousPageGeometry *g = &g_continuous_pages[pages[i]];
+			g->page_w = widths[i];
+			g->page_h = heights[i];
+			g->spread_w = spread_w;
+			g->spread_h = spread_h;
+			g->scale = scale;
+			g->document_y = y;
+			if (count == 1)
+			{
+				g->x_in_spread = 0;
+				g->y_in_spread = 0;
+			}
+			else if (vertical)
+			{
+				g->x_in_spread = (spread_w - widths[i]) / 2;
+				g->y_in_spread = i == 0 ? 0 : heights[0];
+			}
+			else
+			{
+				g->x_in_spread = i == 0 ? 0 : widths[0];
+				g->y_in_spread = (spread_h - heights[i]) / 2;
+			}
+		}
+		next_page = page + 1;
+		if (count == 2)
+			next_page = (pages[0] > pages[1] ? pages[0] : pages[1]) + 1;
+		y += spread_h;
+		if (next_page < doc->page_count)
+			y += 12; /* A small, consistent gutter between pages/spreads. */
+		page = next_page;
+	}
+	g_continuous_page_count = doc->page_count;
+	g_continuous_document_height = y;
+	g_continuous_view_w = display->w;
+	g_continuous_view_h = display->h;
+	g_continuous_rotation = doc->rotation;
+	g_continuous_fit_method = (int)doc->fit_method;
+	g_continuous_finescale = doc->finescale;
+	g_continuous_spread_mode = rtd->side_by_side;
+	g_continuous_spread_vertical = rtd->spread_vertical;
+	g_continuous_cover_offset = rtd->cover_page_offset;
+	g_continuous_rtl = rtd->right_to_left;
+	g_continuous_scroll_initialized = false;
+	return 0;
 }
 
 static double ContinuousMaximumScroll(SDL_Surface *display)
 {
-\tdouble max_y = g_continuous_document_height - display->h;
-\treturn max_y > 0.0 ? max_y : 0.0;
+	double max_y = g_continuous_document_height - display->h;
+	return max_y > 0.0 ? max_y : 0.0;
 }
 
 static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-\tErmReader_Document *doc = rtd->doc;
-\tint page, active_page = doc->page_count - 1;
-\tdouble local_y = 0.0;
+	ErmReader_Document *doc = rtd->doc;
+	int page, active_page = doc->page_count - 1;
+	double local_y = 0.0;
 
-\tif (g_continuous_scroll_y < 0.0)
-\t\tg_continuous_scroll_y = 0.0;
-\tif (g_continuous_scroll_y > ContinuousMaximumScroll(display))
-\t\tg_continuous_scroll_y = ContinuousMaximumScroll(display);
+	if (g_continuous_scroll_y < 0.0)
+		g_continuous_scroll_y = 0.0;
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
 
-\tfor (page = 0; page < doc->page_count; page++)
-\t{
-\t\tContinuousPageGeometry *g = &g_continuous_pages[page];
-\t\tdouble top = g->document_y + g->y_in_spread;
-\t\tif (g_continuous_scroll_y < top + g->page_h
-\t\t\t|| page == doc->page_count - 1)
-\t\t{
-\t\t\tactive_page = page;
-\t\t\tlocal_y = g_continuous_scroll_y > top
-\t\t\t\t? g_continuous_scroll_y - top : 0.0;
-\t\t\tbreak;
-\t\t}
-\t}
-\t/* A horizontal pair occupies one navigation stop; keep its document
-\t * order anchor stable even when RTL reverses its visual left/right order. */
-\tif (rtd->side_by_side && active_page > 0)
-\t{
-\t\tContinuousPageGeometry *g = &g_continuous_pages[active_page];
-\t\tif (g->document_y == g_continuous_pages[active_page - 1].document_y)
-\t\t\tactive_page--;
-\t}
-\tdoc->page_cur = active_page;
-\tdoc->yoffset = local_y > INT_MAX ? INT_MAX : (int)(local_y + 0.5);
-\tg_continuous_anchor_page = doc->page_cur;
+	for (page = 0; page < doc->page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double top = g->document_y + g->y_in_spread;
+		if (g_continuous_scroll_y < top + g->page_h
+			|| page == doc->page_count - 1)
+		{
+			active_page = page;
+			local_y = g_continuous_scroll_y > top
+				? g_continuous_scroll_y - top : 0.0;
+			break;
+		}
+	}
+	/* A horizontal pair occupies one navigation stop; keep its document
+	 * order anchor stable even when RTL reverses its visual left/right order. */
+	if (rtd->side_by_side && active_page > 0)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[active_page];
+		if (g->document_y == g_continuous_pages[active_page - 1].document_y)
+			active_page--;
+	}
+	doc->page_cur = active_page;
+	doc->yoffset = local_y > INT_MAX ? INT_MAX : (int)(local_y + 0.5);
+	g_continuous_anchor_page = doc->page_cur;
 }
 
 static void EnsureContinuousScrollPosition(ErmReader_RTD *rtd, SDL_Surface *display)
 {
-\tErmReader_Document *doc = rtd->doc;
-\tif (EnsureContinuousGeometry(rtd, display))
-\t\treturn;
-\tif (!g_continuous_scroll_initialized
-\t\t|| g_continuous_anchor_page != doc->page_cur)
-\t{
-\t\tint page = doc->page_cur;
-\t\tif (page < 0) page = 0;
-\t\tif (page >= doc->page_count) page = doc->page_count - 1;
-\t\tg_continuous_scroll_y = g_continuous_pages[page].document_y
-\t\t\t+ g_continuous_pages[page].y_in_spread + doc->yoffset;
-\t\tg_continuous_scroll_initialized = true;
-\t}
-\tif (g_continuous_scroll_y > ContinuousMaximumScroll(display))
-\t\tg_continuous_scroll_y = ContinuousMaximumScroll(display);
-\tSyncContinuousDocumentPosition(rtd, display);
+	ErmReader_Document *doc = rtd->doc;
+	if (EnsureContinuousGeometry(rtd, display))
+		return;
+	if (!g_continuous_scroll_initialized
+		|| g_continuous_anchor_page != doc->page_cur)
+	{
+		int page = doc->page_cur;
+		if (page < 0) page = 0;
+		if (page >= doc->page_count) page = doc->page_count - 1;
+		g_continuous_scroll_y = g_continuous_pages[page].document_y
+			+ g_continuous_pages[page].y_in_spread + doc->yoffset;
+		g_continuous_scroll_initialized = true;
+	}
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
+	SyncContinuousDocumentPosition(rtd, display);
 }
 
 static int ContinuousScrollBy(ErmReader_RTD *rtd, SDL_Surface *display, int direction)
 {
-\tdouble old_y, step;
-\tEnsureContinuousScrollPosition(rtd, display);
-\tif (!g_continuous_pages || !direction)
-\t\treturn 0;
-\told_y = g_continuous_scroll_y;
-\tstep = display->h * rtd->step;
-\tif (step < 1.0) step = 1.0;
-\tg_continuous_scroll_y += direction * step;
-\tif (g_continuous_scroll_y < 0.0)
-\t\tg_continuous_scroll_y = 0.0;
-\tif (g_continuous_scroll_y > ContinuousMaximumScroll(display))
-\t\tg_continuous_scroll_y = ContinuousMaximumScroll(display);
-\tif (g_continuous_scroll_y == old_y)
-\t\treturn 0;
-\tSyncContinuousDocumentPosition(rtd, display);
-\treturn 1;
+	double old_y, step;
+	EnsureContinuousScrollPosition(rtd, display);
+	if (!g_continuous_pages || !direction)
+		return 0;
+	old_y = g_continuous_scroll_y;
+	step = display->h * rtd->step;
+	if (step < 1.0) step = 1.0;
+	g_continuous_scroll_y += direction * step;
+	if (g_continuous_scroll_y < 0.0)
+		g_continuous_scroll_y = 0.0;
+	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
+		g_continuous_scroll_y = ContinuousMaximumScroll(display);
+	if (g_continuous_scroll_y == old_y)
+		return 0;
+	SyncContinuousDocumentPosition(rtd, display);
+	return 1;
 }
 
 /* First prototype: render every page intersecting the vertical viewport.
@@ -2630,46 +2630,46 @@ static int ContinuousScrollBy(ErmReader_RTD *rtd, SDL_Surface *display, int dire
  * strip/tile raster caching is a later optimisation once visual behaviour is
  * validated on the target handhelds. */
 static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
-\tint *failed_page)
+	int *failed_page)
 {
-\tErmReader_Document *doc = rtd->doc;
-\tint page, rendered = 0;
-\tUint32 background;
-\tEnsureContinuousScrollPosition(rtd, display);
-\tif (!g_continuous_pages)
-\t\treturn -1;
+	ErmReader_Document *doc = rtd->doc;
+	int page, rendered = 0;
+	Uint32 background;
+	EnsureContinuousScrollPosition(rtd, display);
+	if (!g_continuous_pages)
+		return -1;
 
-\tbackground = SDL_MapRGB(display->format,
-\t\trtd->night ? 0x00 : rtd->c_background.r,
-\t\trtd->night ? 0x00 : rtd->c_background.g,
-\t\trtd->night ? 0x00 : rtd->c_background.b);
-\tSDL_FillRect(display, NULL, background);
+	background = SDL_MapRGB(display->format,
+		rtd->night ? 0x00 : rtd->c_background.r,
+		rtd->night ? 0x00 : rtd->c_background.g,
+		rtd->night ? 0x00 : rtd->c_background.b);
+	SDL_FillRect(display, NULL, background);
 
-\tfor (page = 0; page < doc->page_count; page++)
-\t{
-\t\tContinuousPageGeometry *g = &g_continuous_pages[page];
-\t\tdouble top = g->document_y + g->y_in_spread;
-\t\tint xoffset = doc->xoffset;
-\t\tint max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
-\t\tint spread_x = g->spread_w < display->w
-\t\t\t? (display->w - g->spread_w) / 2 : -xoffset;
-\t\tint px, py;
-\t\tif (top + g->page_h <= g_continuous_scroll_y
-\t\t\t|| top >= g_continuous_scroll_y + display->h)
-\t\t\tcontinue;
-\t\tif (xoffset < 0) xoffset = 0;
-\t\tif (xoffset > max_x) xoffset = max_x;
-\t\tspread_x = g->spread_w < display->w
-\t\t\t? (display->w - g->spread_w) / 2 : -xoffset;
-\t\tpx = spread_x + g->x_in_spread;
-\t\tpy = (int)(top - g_continuous_scroll_y + 0.5);
-\t\tRenderLogicalSpreadPage(rtd, display, page, px, py,
-\t\t\tg->page_w, g->page_h, g->scale, failed_page);
-\t\trendered++;
-\t}
-\tif (rendered)
-\t\tg_rendered_content_this_frame = true;
-\treturn 0;
+	for (page = 0; page < doc->page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double top = g->document_y + g->y_in_spread;
+		int xoffset = doc->xoffset;
+		int max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+		int spread_x = g->spread_w < display->w
+			? (display->w - g->spread_w) / 2 : -xoffset;
+		int px, py;
+		if (top + g->page_h <= g_continuous_scroll_y
+			|| top >= g_continuous_scroll_y + display->h)
+			continue;
+		if (xoffset < 0) xoffset = 0;
+		if (xoffset > max_x) xoffset = max_x;
+		spread_x = g->spread_w < display->w
+			? (display->w - g->spread_w) / 2 : -xoffset;
+		px = spread_x + g->x_in_spread;
+		py = (int)(top - g_continuous_scroll_y + 0.5);
+		RenderLogicalSpreadPage(rtd, display, page, px, py,
+			g->page_w, g->page_h, g->scale, failed_page);
+		rendered++;
+	}
+	if (rendered)
+		g_rendered_content_this_frame = true;
+	return 0;
 }
 
 static void ShowActionMessage(const char *message){
