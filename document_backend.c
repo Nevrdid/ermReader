@@ -619,22 +619,22 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document requires a password");
 		}
 		d->reflowable = fz_is_document_reflowable(ctx, d->doc);
-		/* Reflowable documents need an initial layout before page counting. */
-		if (d->reflowable) {
-			fz_layout_document(ctx, d->doc, 595, 842, 12);
-		}
-		d->page_count = fz_count_pages(ctx, d->doc);
-		if (d->page_count <= 0)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
-		d->page_errors = calloc((size_t)d->page_count, 1);
-		d->page_warning_reported = calloc((size_t)d->page_count, 1);
-		d->page_bounds = calloc((size_t)d->page_count, sizeof(*d->page_bounds));
-		d->page_bounds_valid = calloc((size_t)d->page_count, 1);
-		if (!d->page_errors || !d->page_warning_reported
-			|| !d->page_bounds || !d->page_bounds_valid)
-		{
-			tracking_alloc_failed = 1;
-			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
+		/* Reflowable documents are laid out only after the reader knows its
+		 * real viewport. CLI callers request an explicit count separately. */
+		if (!d->reflowable) {
+			d->page_count = fz_count_pages(ctx, d->doc);
+			if (d->page_count <= 0)
+				fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
+			d->page_errors = calloc((size_t)d->page_count, 1);
+			d->page_warning_reported = calloc((size_t)d->page_count, 1);
+			d->page_bounds = calloc((size_t)d->page_count, sizeof(*d->page_bounds));
+			d->page_bounds_valid = calloc((size_t)d->page_count, 1);
+			if (!d->page_errors || !d->page_warning_reported
+				|| !d->page_bounds || !d->page_bounds_valid)
+			{
+				tracking_alloc_failed = 1;
+				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
+			}
 		}
 	}
 	fz_catch(ctx)
@@ -720,6 +720,62 @@ int db_page_count(db_doc *d)
 	return d ? d->page_count : 0;
 }
 
+/* Explicitly paginate and count a reflowable document for headless commands.
+ * The reader instead calls db_layout() with its actual viewport dimensions. */
+int db_count_pages(db_doc *d)
+{
+	fz_context *ctx;
+	unsigned char *errors = NULL, *warnings = NULL, *bounds_valid = NULL;
+	fz_rect *bounds = NULL;
+	int count = 0, ok = 1;
+
+	if (!d)
+		return -1;
+	if (d->page_count > 0)
+		return d->page_count;
+
+	ctx = d->ctx;
+	fz_var(count);
+	fz_var(errors);
+	fz_var(warnings);
+	fz_var(bounds);
+	fz_var(bounds_valid);
+	fz_try(ctx)
+	{
+		if (d->reflowable)
+			fz_layout_document(ctx, d->doc, 595, 842, 12);
+		count = fz_count_pages(ctx, d->doc);
+		if (count <= 0)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
+		errors = calloc((size_t)count, 1);
+		warnings = calloc((size_t)count, 1);
+		bounds = calloc((size_t)count, sizeof(*bounds));
+		bounds_valid = calloc((size_t)count, 1);
+		if (!errors || !warnings || !bounds || !bounds_valid)
+			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
+	}
+	fz_catch(ctx)
+	{
+		set_error(d, fz_caught_message(ctx));
+		ok = 0;
+	}
+	if (!ok)
+	{
+		free(errors);
+		free(warnings);
+		free(bounds);
+		free(bounds_valid);
+		return -1;
+	}
+	d->page_count = count;
+	d->page_errors = errors;
+	d->page_warning_reported = warnings;
+	d->page_bounds = bounds;
+	d->page_bounds_valid = bounds_valid;
+	d->last_error[0] = 0;
+	return count;
+}
+
 int db_is_reflowable(db_doc *d)
 {
 	return d ? d->reflowable : 0;
@@ -748,7 +804,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	ctx = d->ctx;
 	old_page = *page;
 	if (old_page < 0) old_page = 0;
-	if (old_page >= d->page_count) old_page = d->page_count - 1;
+	if (d->page_count > 0 && old_page >= d->page_count)
+		old_page = d->page_count - 1;
 	/* Any cached display list and page geometry belong to the old layout. */
 	drop_list(d);
 	fz_var(bookmark);
@@ -764,11 +821,12 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	fz_try(ctx)
 	{
 		old_location = fz_make_location(-1, -1);
-		if (old_page >= 0) {
+		if (d->page_count > 0) {
 			old_location = fz_location_from_page_number(ctx, d->doc, old_page);
-			if (old_location.chapter >= 0)
+			if (old_location.chapter >= 0) {
 				old_chapter_pages = fz_count_chapter_pages(ctx, d->doc, old_location.chapter);
-			bookmark = fz_make_bookmark(ctx, d->doc, old_location);
+				bookmark = fz_make_bookmark(ctx, d->doc, old_location);
+			}
 		}
 		/* Style the existing reflowable document before laying it out.
 		 * MuPDF's EPUB style callback invalidates its parsed chapter cache when
@@ -785,8 +843,11 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		bounds_valid = calloc((size_t)new_count, 1);
 		if (!errors || !warnings || !bounds || !bounds_valid)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
-		location = fz_lookup_bookmark(ctx, d->doc, bookmark);
-		new_page = fz_page_number_from_location(ctx, d->doc, location);
+		new_page = 0;
+		if (old_location.chapter >= 0) {
+			location = fz_lookup_bookmark(ctx, d->doc, bookmark);
+			new_page = fz_page_number_from_location(ctx, d->doc, location);
+		}
 		/* EPUB bookmarks point into parsed HTML flow nodes. A stylesheet
 		 * change discards those nodes, so the bookmark cannot be resolved
 		 * against the rebuilt chapter HTML. Preserve the same chapter and
