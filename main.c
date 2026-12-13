@@ -65,7 +65,6 @@ const char	*help_text =
 "    ERMREADER_FONT_DIR           external font library (overridden by -font-dir)\n"
 "    SDL_RENDER_DRIVER            preferred SDL renderer backend (SDL default if unset)\n"
 "    SDL_RENDER_VSYNC             request VSync: 1 to enable, 0 to disable\n"
-"    ERMREADER_MEMORY_DIAGNOSTICS=1 log RSS/cache checkpoints (Linux)\n"
 "\n"
 "Use the README for build and usage documentation.\n";
 
