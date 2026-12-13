@@ -168,6 +168,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
 - [ ] Repeat saved-position restoration with dual-page mode enabled, including both horizontal and vertical spread layouts; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode and spread orientation; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
+- [ ] On EPUB and TXT, toggle single-page / dual-page horizontal / dual-page vertical repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.
