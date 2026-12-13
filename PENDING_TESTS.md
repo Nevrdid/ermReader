@@ -58,6 +58,20 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Verify TOC and Help each show one controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check that font size adapts smoothly to the actual hint length and available width, without clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
+## Continuous vertical scrolling prototype
+
+- [ ] Build the continuous-scrolling branch natively and with the AArch64/ARMHF target toolchains.
+- [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
+- [ ] Verify horizontal dual-page spreads remain side-by-side while vertical scrolling crosses consecutive spreads; check RTL visual order and both cover-offset states.
+- [ ] Verify vertical dual-page spreads stack both pages and scrolling crosses the lower page into the next spread without jumps or incorrect active-page indicators.
+- [ ] Verify incompatible fixed-layout pairs and odd final pages remain separate virtual stops with the expected scale; verify later compatible pairs are still grouped.
+- [ ] Verify horizontal D-pad panning still works on pages/spreads wider than the viewport and does not unexpectedly turn pages.
+- [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
+- [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page horizontal and vertical layouts.
+- [ ] Verify saved page/offset restoration after exit and relaunch in single-page and both spread orientations.
+- [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
+- [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
+
 ## Phase 4 — Rendering and performance
 
 ### SDL renderer and VSync environment preferences
