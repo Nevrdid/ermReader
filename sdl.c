@@ -3462,7 +3462,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	return TOC;
 }
 
-static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags, int allow_page_turn)
+static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	ErmReader_Document *doc = rtd->doc;
 	SDL_Surface *display = DrawSurface();
@@ -3777,7 +3777,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			if (g_state == NORMAL)
 			{
-				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags, 0);
+				g_state = NormalInput(rtd, (Uint8)g_list_nav_button, &flags);
 				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == TOC)
@@ -3998,7 +3998,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (g_state == NORMAL)
 					{
-						g_state = NormalInput( rtd, button, &flags, 1 );
+						g_state = NormalInput( rtd, button, &flags );
 						if (IsDpadButton(button)) ListNavStart(button);
 					}
 					break;
