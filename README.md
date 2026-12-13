@@ -78,7 +78,6 @@ the active video driver, the renderer actually created, and whether SDL reports
 the renderer's VSync flag as active. Compare the reported active renderer rather
 than assuming the requested backend was selected.
 
-For temporary memory investigation on Linux, set `ERMREADER_MEMORY_DIAGNOSTICS=1` before launching. ermReader logs RSS/peak RSS, anonymous and file-backed memory, PSS, private/shared clean and dirty pages, swap, MuPDF store contents, backend page-metadata estimates, display-list cache occupancy, and estimated SDL/framebuffer/continuous-geometry allocations. Startup checkpoints separate process state before MuPDF setup, context creation, document opening, EPUB layout, page counting, and backend metadata allocation. Texture memory is an estimate because SDL owns the renderer allocations. MuPDF's `fz_debug_store()` output is included for both contexts. This diagnostic is silent unless explicitly enabled.
 
 ### Custom SDL2 controller mappings
 
