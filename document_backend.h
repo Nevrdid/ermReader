@@ -25,6 +25,7 @@ typedef enum {
 	DB_OPEN_IO_ERROR
 } db_open_result;
 typedef enum { DB_FMT_XRGB8888 = 0 } db_format;
+/* Outline metadata; title and URI are owned by the returned item array. */
 typedef struct {
 	char *title;
 	char *uri;
@@ -61,6 +62,7 @@ int db_render(db_doc *d, int page, float scale, int night,
  * The file is written atomically. Returns one of the DB_EXPORT_* codes; on
  * failure db_error_message() describes the problem. */
 int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path);
+/* Load outline titles and URIs without resolving destinations. */
 int db_outline_load(db_doc *d, db_outline_item **items);
 /* Resolve an outline URI to a 0-based page number; returns -1 if unavailable. */
 int db_outline_resolve_page(db_doc *d, const char *uri);
