@@ -56,7 +56,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify Y in the TOC finds and selects the deepest section matching the current page, expands its ancestor path, and works after navigating to another page; repeat at all four rotations with face-button rotation both disabled and enabled.
 - [ ] Verify repeated Y presses reuse cached destinations, including entries whose destinations cannot be resolved; changing EPUB/TXT layout rebuilds the TOC and invalidates the old destination cache.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
-- [ ] Verify TOC and Help controller hints remain visible in their bottom footers, do not overlap content or scrolling indicators, and remain readable at minimum and maximum panel widths and all reader rotations.
+- [ ] Verify TOC and Help each show one compact controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check for clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
 ## Phase 4 — Rendering and performance
 
