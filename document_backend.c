@@ -1477,6 +1477,13 @@ static int resolve_page(db_doc *d, const char *uri)
 	return pg;
 }
 
+int db_outline_resolve_page(db_doc *d, const char *uri)
+{
+	if (!d || !uri)
+		return -1;
+	return resolve_page(d, uri);
+}
+
 #define DB_OUTLINE_MAX_DEPTH 128
 
 static int walk(fz_outline *o, int level, vec_t *v)
