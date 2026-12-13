@@ -2728,17 +2728,14 @@ static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display)
 static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
     unsigned short *flags)
 {
-    int page = doc->page_cur + (rtd->right_to_left ? -delta : delta);
-    int actual_delta;
+    int page = doc->page_cur + delta;
 
     if (page < 0) page = 0;
     else if (page >= doc->page_count) page = doc->page_count - 1;
     if (page == doc->page_cur || !ErmReader_GotoPage(doc, page, false))
         return;
 
-    actual_delta = page - doc->page_cur;
-    (void)actual_delta;
-    (void)SetPageEntryPosition(rtd, DrawSurface(), page - doc->page_cur);
+    (void)SetPageEntryPosition(rtd, DrawSurface(), delta);
     *flags |= FLAG_RENDER;
 }
 
