@@ -1019,8 +1019,11 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 		
 		if (!node)
 			break;
-		node->title = strdup( items[i].title ? items[i].title : "" );
-		node->uri = items[i].uri ? strdup( items[i].uri ) : NULL;
+		/* Transfer the strings; the TOC tree owns them after this point. */
+		node->title = items[i].title;
+		items[i].title = NULL;
+		node->uri = items[i].uri;
+		items[i].uri = NULL;
 		node->page = -1;
 		node->page_resolved = false;
 		/* Start with a compact tree; Y resolves and opens the active path. */
@@ -1028,7 +1031,7 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 		
 		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
 		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
-		if (!arr || !node->title || (items[i].uri && !node->uri))
+		if (!arr)
 		{
 			free( node->title );
 			free( node->uri );
