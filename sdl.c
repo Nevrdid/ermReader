@@ -192,7 +192,7 @@ static const char	*g_help_lines[] = {
 	"Reading behaviour",
 	"",
 	"Hold D-pad to repeat scrolling",
-	"Default scroll step: 90% of viewport",
+	"Default scroll step: 20% of viewport",
 	"Page/spread number appears briefly after navigation",
 	"Dual-page mode pairs consecutive pages with similar dimensions",
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
