@@ -1479,23 +1479,24 @@ static int resolve_page(db_doc *d, const char *uri)
 
 #define DB_OUTLINE_MAX_DEPTH 128
 
-static int walk(db_doc *d, fz_outline *o, int level, vec_t *v)
+static int walk(fz_outline *o, int level, vec_t *v)
 {
 	for (; o; o = o->next)
 	{
 		db_outline_item it;
 		it.title = strdup(o->title ? o->title : "");
-		it.page = resolve_page(d, o->uri);
+		it.uri = o->uri ? strdup(o->uri) : NULL;
 		it.level = level;
-		if (!it.title || vec_push(v, &it))
+		if (!it.title || (o->uri && !it.uri) || vec_push(v, &it))
 		{
 			free(it.title);
+			free(it.uri);
 			return -1;
 		}
 		/* Ignore descendants beyond this limit rather than recurse without bound
 		 * on a malformed or pathologically deep document outline. */
 		if (o->down && level + 1 < DB_OUTLINE_MAX_DEPTH
-			&& walk(d, o->down, level + 1, v))
+			&& walk(o->down, level + 1, v))
 			return -1;
 	}
 	return 0;
@@ -1519,7 +1520,7 @@ int db_outline_load(db_doc *d, db_outline_item **items)
 		ok = 0;
 	if (!ok || !o)
 		return 0;
-	if (walk(d, o, 0, &v))
+	if (walk(o, 0, &v))
 	{
 		db_outline_free(v.v, v.n);
 		fz_drop_outline(ctx, o);
@@ -1534,6 +1535,9 @@ void db_outline_free(db_outline_item *items, int count)
 {
 	int i;
 	for (i = 0; i < count; i++)
+	{
 		free(items[i].title);
+		free(items[i].uri);
+	}
 	free(items);
 }
