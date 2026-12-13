@@ -52,6 +52,9 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] With a PDF containing an outline, test D-pad selection, expand/collapse, and hold-repeat at 0°, 90°, 180°, and 270° with the default control rotation disabled; D-pad directions must still follow reader orientation.
 - [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour must be identical with the option enabled or disabled.
+- [ ] Verify opening the TOC does not resolve destinations eagerly; selecting an entry resolves only that entry and jumps correctly.
+- [ ] Verify Y in the TOC finds and selects the deepest section matching the current page, expands its ancestor path, and works after navigating to another page.
+- [ ] Verify repeated Y presses reuse cached destinations, including entries whose destinations cannot be resolved; changing EPUB/TXT layout rebuilds the TOC and invalidates the old destination cache.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 
 ## Phase 4 — Rendering and performance
