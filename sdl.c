@@ -1754,9 +1754,9 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 
 static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int page_delta);
 
-/* Pan in logical page coordinates. A D-pad page turn is allowed once the
- * viewport is within a small tolerance of the corresponding edge. Page and
- * viewport dimensions are logical, including after display-axis rotation. */
+/* Pan horizontally in logical page coordinates. Vertical D-pad input is
+ * handled by continuous document scrolling; horizontal input only pans when
+ * the page extends beyond the viewport. Dimensions include reader rotation. */
 static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	ErmReader_Document *doc = rtd->doc;
