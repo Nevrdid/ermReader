@@ -617,8 +617,6 @@ static int FitUITextFontSize(const char *text, int available_width,
 
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
-{static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
-	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
 {
 	SDL_Rect clip;
 	PendingUIText *grown;
