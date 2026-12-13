@@ -1714,7 +1714,6 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     int *vertical);
 
 #define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
-#define LOGICAL_PAGE_EDGE_TOLERANCE 8
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
  * slot. Fit it as though an equal-sized partner occupied the other slot. */
@@ -2267,10 +2266,29 @@ static double ContinuousMaximumScroll(SDL_Surface *display)
 	return max_y > 0.0 ? max_y : 0.0;
 }
 
+/* Geometry is stored in document-page order. Every page in a spread shares
+ * its document_y and spread_h, so the group-end key is monotonic and can be
+ * searched without walking every page on each scroll/render. */
+static int FirstContinuousPageAfterY(double y)
+{
+	int lo = 0, hi = g_continuous_page_count;
+	while (lo < hi)
+	{
+		int mid = lo + (hi - lo) / 2;
+		ContinuousPageGeometry *g = &g_continuous_pages[mid];
+		if (g->document_y + g->spread_h <= y)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return lo;
+}
+
 static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *display)
 {
 	ErmReader_Document *doc = rtd->doc;
 	int page, active_page = doc->page_count - 1;
+	int first;
 	double local_y = 0.0;
 
 	if (g_continuous_scroll_y < 0.0)
@@ -2278,17 +2296,22 @@ static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *disp
 	if (g_continuous_scroll_y > ContinuousMaximumScroll(display))
 		g_continuous_scroll_y = ContinuousMaximumScroll(display);
 
-	for (page = 0; page < doc->page_count; page++)
+	first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+	if (first < g_continuous_page_count)
 	{
-		ContinuousPageGeometry *g = &g_continuous_pages[page];
-		double top = g->document_y + g->y_in_spread;
-		if (g_continuous_scroll_y < top + g->page_h
-			|| page == doc->page_count - 1)
+		double group_y = g_continuous_pages[first].document_y;
+		for (page = first; page < g_continuous_page_count
+			&& g_continuous_pages[page].document_y == group_y; page++)
 		{
-			active_page = page;
-			local_y = g_continuous_scroll_y > g->document_y
-				? g_continuous_scroll_y - g->document_y : 0.0;
-			break;
+			ContinuousPageGeometry *g = &g_continuous_pages[page];
+			double top = g->document_y + g->y_in_spread;
+			if (g_continuous_scroll_y < top + g->page_h)
+			{
+				active_page = page;
+				local_y = g_continuous_scroll_y > g->document_y
+					? g_continuous_scroll_y - g->document_y : 0.0;
+				break;
+			}
 		}
 	}
 	/* A horizontal pair occupies one navigation stop; keep its document
@@ -2365,26 +2388,31 @@ static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
 		rtd->night ? 0x00 : rtd->c_background.b);
 	SDL_FillRect(display, NULL, background);
 
-	for (page = 0; page < doc->page_count; page++)
 	{
-		ContinuousPageGeometry *g = &g_continuous_pages[page];
-		double top = g->document_y + g->y_in_spread;
-		int xoffset = doc->xoffset;
-		int max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
-		int spread_x;
-		int px, py;
-		if (top + g->page_h <= g_continuous_scroll_y
-			|| top >= g_continuous_scroll_y + display->h)
-			continue;
-		if (xoffset < 0) xoffset = 0;
-		if (xoffset > max_x) xoffset = max_x;
-		spread_x = g->spread_w < display->w
-			? (display->w - g->spread_w) / 2 : -xoffset;
-		px = spread_x + g->x_in_spread;
-		py = (int)(top - g_continuous_scroll_y + 0.5);
-		RenderLogicalSpreadPage(rtd, display, page, px, py,
-			g->page_w, g->page_h, g->scale, failed_page);
-		rendered++;
+		int first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+		double viewport_bottom = g_continuous_scroll_y + display->h;
+		for (page = first; page < doc->page_count; page++)
+		{
+			ContinuousPageGeometry *g = &g_continuous_pages[page];
+			double top = g->document_y + g->y_in_spread;
+			int xoffset = doc->xoffset;
+			int max_x, spread_x, px, py;
+			if (g->document_y >= viewport_bottom)
+				break;
+			if (top + g->page_h <= g_continuous_scroll_y
+				|| top >= viewport_bottom)
+				continue;
+			max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+			if (xoffset < 0) xoffset = 0;
+			if (xoffset > max_x) xoffset = max_x;
+			spread_x = g->spread_w < display->w
+				? (display->w - g->spread_w) / 2 : -xoffset;
+			px = spread_x + g->x_in_spread;
+			py = (int)(top - g_continuous_scroll_y + 0.5);
+			RenderLogicalSpreadPage(rtd, display, page, px, py,
+				g->page_w, g->page_h, g->scale, failed_page);
+			rendered++;
+		}
 	}
 	if (rendered)
 		g_rendered_content_this_frame = true;
