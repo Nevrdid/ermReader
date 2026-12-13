@@ -78,7 +78,6 @@ the active video driver, the renderer actually created, and whether SDL reports
 the renderer's VSync flag as active. Compare the reported active renderer rather
 than assuming the requested backend was selected.
 
-
 ### Custom SDL2 controller mappings
 
 ermReader uses SDL2's GameController API. If SDL2 does not recognise a controller, or its default button/axis layout is unsuitable, you can provide additional SDL GameController database mappings through either of these environment variables:
