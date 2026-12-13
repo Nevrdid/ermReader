@@ -112,6 +112,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Profile alternating between both pages of a dual-page spread and verify the two-entry display-list LRU avoids rebuilding either page until the cache is displaced; compare page-turn latency and memory use on the Cortex-A53 device.
 - [ ] Verify TOC/Help selection and hold-repeat, menu navigation, panel resizing, and page-indicator/action-message expiry update only the overlay; confirm the PDF content render count and content-texture uploads remain unchanged during overlay-only updates. Verify an empty overlay causes no overlay texture upload or composition copy.
 - [ ] Verify X/Y zoom displays the current zoom percentage in the action overlay for single pages and dual-page spreads; confirm held-repeat updates the percentage, and no message is shown when zoom is clamped at either limit.
+- [ ] Verify the page-background optimization in single-page and horizontal/vertical spread layouts, including centered margins, panned/clipped pages, mismatched page dimensions, reader rotations, and night mode; confirm no stale pixels remain when changing pages/layouts and compare render/page-turn latency with the previous build.
 - [ ] Profile page-turn latency with different MuPDF store sizes, especially in dual-page mode.
 
 
