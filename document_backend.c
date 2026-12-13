@@ -1309,37 +1309,6 @@ static int ui_html_appendf(ui_html_builder *b, const char *format, ...)
 	return 0;
 }
 
-static const unsigned char *ui_utf8_next(const unsigned char *p, int *rune)
-{
-	unsigned char c = p[0];
-	if (c < 0x80) {
-		*rune = c;
-		return p + 1;
-	}
-	if (c >= 0xC2 && c <= 0xDF && (p[1] & 0xC0) == 0x80) {
-		*rune = ((c & 0x1F) << 6) | (p[1] & 0x3F);
-		return p + 2;
-	}
-	if (c >= 0xE0 && c <= 0xEF
-		&& (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80
-		&& !(c == 0xE0 && p[1] < 0xA0)
-		&& !(c == 0xED && p[1] >= 0xA0)) {
-		*rune = ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
-		return p + 3;
-	}
-	if (c >= 0xF0 && c <= 0xF4
-		&& (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80
-		&& (p[3] & 0xC0) == 0x80
-		&& !(c == 0xF0 && p[1] < 0x90)
-		&& !(c == 0xF4 && p[1] >= 0x90)) {
-		*rune = ((c & 7) << 18) | ((p[1] & 0x3F) << 12)
-			| ((p[2] & 0x3F) << 6) | (p[3] & 0x3F);
-		return p + 4;
-	}
-	*rune = 0xFFFD;
-	return p + 1;
-}
-
 static int ui_html_append_escaped(ui_html_builder *b, const char *text,
 	int max_width, int font_size)
 {
