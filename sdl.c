@@ -1936,8 +1936,9 @@ static int SetPageEntryPosition(ErmReader_RTD *rtd, SDL_Surface *display,
     if (!page_delta)
         return 0;
 
-    /* page_delta is the document-index direction after RTL and rotation mapping. */
-    enter_right = page_delta < 0;
+    /* The page-index direction is reversed for RTL documents. Keep the
+     * entry corner tied to reading progression after rotation-aware mapping. */
+    enter_right = rtd->right_to_left ? page_delta > 0 : page_delta < 0;
     doc->xoffset = doc->yoffset = 0;
 
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
