@@ -574,7 +574,50 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 		SDL_MapRGB(display->format, r, g, b));
 }
 
+/* Estimate a single-line UI string's width in MuPDF CSS pixels.
+ * The footer hints are ASCII; use proportional weights rather than a
+ * screen-width breakpoint so the font changes only when the actual label
+ * needs more room. */
+static int EstimateUITextWidth(const char *text, int font_size)
+{
+	const unsigned char *p = (const unsigned char *)text;
+	int width = 0;
+
+	for (; p && *p; p++)
+	{
+		int units = 55; /* typical sans-serif glyph: 0.55em */
+		if (*p == ' ')
+			units = 28;
+		else if (strchr("ilI.,:;!'|", *p))
+			units = 25;
+		else if (strchr("mwMW@%&", *p))
+			units = 85;
+		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p))
+			units = 65;
+		width += (font_size * units + 99) / 100;
+	}
+	return width;
+}
+
+static int FitUITextFontSize(const char *text, int available_width,
+	int preferred_size, int minimum_size)
+{
+	int estimated_width, fitted_size;
+
+	if (!text || available_width <= 0 || preferred_size <= 0)
+		return preferred_size;
+	estimated_width = EstimateUITextWidth(text, preferred_size);
+	if (estimated_width <= available_width)
+		return preferred_size;
+	fitted_size = preferred_size * available_width / estimated_width;
+	if (fitted_size < minimum_size)
+		fitted_size = minimum_size;
+	return fitted_size;
+}
+
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
+	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
+{static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
 {
 	SDL_Rect clip;
@@ -1318,12 +1361,10 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	}
 
 	draw_footer:
-	if (content_w < display->w / 2)
-		snprintf(footer, sizeof(footer), "A:go Y:find B:back L1/R1:width");
-	else
-		snprintf(footer, sizeof(footer), "A: select  Y: find  B: back  L1/R1: width");
-	/* At the minimum 20% panel width, keep the single-line hint compact. */
-	footer_font = content_w < display->w / 3 ? 9 : GuiScale(14);
+	snprintf(footer, sizeof(footer), "A: go  Y: find  B: back  L1/R1: width");
+	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
+	footer_font = FitUITextFontSize(footer,
+		((content_w - 2 * pad) * 3) / 4, GuiScale(14), 8);
 	/* DrawUtf8/QueueUIText uses MuPDF CSS Y coordinates (3/4 of
 	 * framebuffer pixels), unlike SDL panel geometry above. */
 	footer_y = ((content_h - GuiScale(36)) * 3 + 2) / 4;
@@ -2683,12 +2724,10 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		DrawUtf8(display, panel.x + panel_extent - GuiScale(88),
 			display->h - footer_h - GuiScale(8), GuiScale(80), line_h,
 			"more", 0x80, 0x80, 0x90);
-	if (panel_extent < display->w / 2)
-		snprintf(footer, sizeof(footer), "D-pad:nav/fold L1/R1:width B:back");
-	else
-		snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
-	/* Keep the one-line hint inside the minimum 20% panel width. */
-	footer_font = panel_extent < display->w / 3 ? 9 : GuiScale(14);
+	snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
+	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
+	footer_font = FitUITextFontSize(footer,
+		((panel_extent - GuiScale(8)) * 3) / 4, GuiScale(14), 8);
 	/* Match the TOC footer: MuPDF text Y is in CSS coordinates, not
 	 * framebuffer pixels. Keep the compact hint in one line. */
 	footer_y = ((display->h - GuiScale(36)) * 3 + 2) / 4;
