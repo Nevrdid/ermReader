@@ -70,8 +70,9 @@ static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 typedef struct TOCNode
 {
 	char	*title;
+	char	*uri;
 	int	page;
-		// 0-based page index, -1 if none
+	bool	page_resolved;
 	bool	open;
 	int	n_children;
 	struct TOCNode	**children;
@@ -177,6 +178,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
+	"Y              Find current section",
 	"B / Hotkey     Close TOC",
 	"Start          Close TOC",
 	"",
@@ -975,6 +977,7 @@ static void	FreeTOC( TOCNode *node )
 	for (i = 0; i < node->n_children; i++)		FreeTOC( node->children[i] );
 	free( node->children );
 	free( node->title );
+	free( node->uri );
 	free( node );
 	return;
 }
@@ -1017,15 +1020,18 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 		if (!node)
 			break;
 		node->title = strdup( items[i].title ? items[i].title : "" );
-		node->page = items[i].page;
-		/* Start with a compact tree; SyncTOCToPage() opens the active path. */
+		node->uri = items[i].uri ? strdup( items[i].uri ) : NULL;
+		node->page = -1;
+		node->page_resolved = false;
+		/* Start with a compact tree; Y resolves and opens the active path. */
 		node->open = false;
 		
 		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
 		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
-		if (!arr || !node->title)
+		if (!arr || !node->title || (items[i].uri && !node->uri))
 		{
 			free( node->title );
+			free( node->uri );
 			free( node );
 			break;
 		}
@@ -1101,26 +1107,39 @@ static void	RebuildTOCFlat( void )
 	return;
 }
 
-/* Select the deepest outline entry whose destination is not after the
- * current page. Later entries win when several destinations share a page. */
-static void	FindTOCForPage( TOCNode *node, int page, TOCNode **best,
-	int *best_page, int *best_depth, int depth )
+static int ResolveTOCNodePage(ErmReader_RTD *rtd, TOCNode *node)
+{
+	if (!node)
+		return -1;
+	if (!node->page_resolved)
+	{
+		node->page = db_outline_resolve_page(rtd->doc->doc, node->uri);
+		node->page_resolved = true;
+	}
+	return node->page;
+}
+
+/* Resolve destinations only when the user asks to find the current section.
+ * Each node caches both successful and failed resolutions for this layout. */
+static void	FindTOCForPage(ErmReader_RTD *rtd, TOCNode *node, int page,
+	TOCNode **best, int *best_page, int *best_depth, int depth)
 {
 	int i;
 
 	for (i = 0; i < node->n_children; i++)
 	{
 		TOCNode *child = node->children[i];
+		int child_page = ResolveTOCNodePage(rtd, child);
 
-		if (child->page >= 0 && child->page <= page
-			&& (child->page > *best_page
-				|| (child->page == *best_page && depth >= *best_depth)))
+		if (child_page >= 0 && child_page <= page
+			&& (child_page > *best_page
+				|| (child_page == *best_page && depth >= *best_depth)))
 		{
 			*best = child;
-			*best_page = child->page;
+			*best_page = child_page;
 			*best_depth = depth;
 		}
-		FindTOCForPage(child, page, best, best_page, best_depth, depth + 1);
+		FindTOCForPage(rtd, child, page, best, best_page, best_depth, depth + 1);
 	}
 }
 
@@ -1151,7 +1170,7 @@ static void CollapseTOCBranches(TOCNode *node)
 	}
 }
 
-static void	SyncTOCToPage( int page )
+static void	SyncTOCToPage(ErmReader_RTD *rtd, int page)
 {
 	TOCNode *best = NULL;
 	int best_page = -1, best_depth = -1, i;
@@ -1159,7 +1178,10 @@ static void	SyncTOCToPage( int page )
 	if (!g_toc || page < 0)
 		return;
 
-	FindTOCForPage(g_toc, page, &best, &best_page, &best_depth, 0);
+	CollapseTOCBranches(g_toc);
+	g_toc_sel = 0;
+	RebuildTOCFlat();
+	FindTOCForPage(rtd, g_toc, page, &best, &best_page, &best_depth, 0);
 	if (!best)
 		return;
 
@@ -1304,10 +1326,12 @@ static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags
 {
 	ErmReader_Document	*doc;
 	
-	if (!node || node->page < 0)
+	if (!node)
 		return 0;
 	
 	doc = rtd->doc;
+	if (ResolveTOCNodePage(rtd, node) < 0)
+		return 0;
 	if (ErmReader_GotoPage( doc, node->page, true ))
 	{
 		*flags |= FLAG_RENDER;
@@ -1505,6 +1529,10 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_A:
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
+			break;
+		case SDL_CONTROLLER_BUTTON_Y:
+			SyncTOCToPage(rtd, rtd->doc->page_cur);
+			*flags |= FLAG_OVERLAY;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			AdjustPanelWidth(rtd, false, -1, flags);
@@ -2283,7 +2311,6 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		if (g_toc) {
 			bool was = g_toc_active;
 			BuildTOC(rtd);
-			SyncTOCToPage(doc->page_cur);
 			g_toc_active = was;
 		}
 	}
@@ -2945,7 +2972,8 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	g_help_active = false;
 	EnsureTOC( rtd );
 	CollapseTOCBranches(g_toc);
-	SyncTOCToPage( rtd->doc->page_cur );
+	g_toc_sel = 0;
+	RebuildTOCFlat();
 	g_toc_active = true;
 	*flags |= FLAG_OVERLAY;
 	return TOC;
