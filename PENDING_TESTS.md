@@ -105,11 +105,11 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify unpaired pages retain the normal dual-page slot scale, including fit modes, zoom anchoring, pan bounds, page indicator, and page-turn entry.
 - [ ] Verify a one-page PDF in dual-page mode uses one unpaired virtual spread slot at the normal dual-page scale.
 - [ ] Test paired/unpaired transitions with D-pad and shoulder controls in LTR and RTL.
-- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance and 8-logical-pixel D-pad edge tolerance in both spread orientations and single-page mode.
+- [ ] Verify the 24-rendered-pixel stacking-axis compatibility tolerance in both spread orientations and single-page mode.
 
 ### UI feedback and rotation
 
-- [ ] Verify the page-change indicator appears after D-pad turns, L1/R1, L2/R2 skips, and TOC selection; slow rendering must not consume its visible duration before presentation.
+- [ ] Verify the page-change indicator appears after L1/R1 navigation, L2/R2 skips, and TOC selection; continuous D-pad scrolling should not trigger a page-turn indicator on every movement. Slow rendering must not consume its visible duration before presentation.
 - [ ] Verify action-feedback messages are replaced correctly by rapid successive actions.
 - [ ] Verify action-feedback messages expire while idle without leaving stale UI.
 - [ ] Recheck page indicator, TOC, and help overlay placement/readability at all reader rotations after the current build.
