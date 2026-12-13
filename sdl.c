@@ -2683,47 +2683,6 @@ static void	CloseCurrentFile( ErmReader_RTD *rtd, unsigned short *flags )
 	*flags &= ~FLAG_RENDER;
 }
 
-static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display);
-
-/* Reset the viewport to the physical reading edge after changing reading
- * direction. The selected logical offset axis depends on reader rotation. */
-static void SetLogicalPageStart(ErmReader_RTD *rtd, SDL_Surface *display)
-{
-	ErmReader_Document *doc = rtd->doc;
-	int page_w, page_h, max_x, max_y;
-	double scale;
-	int rotation = doc->rotation & 3;
-	scale = LogicalPDFPageScale(rtd, display);
-	doc->xoffset = doc->yoffset = 0;
-	if (db_device_size(doc->doc, doc->page_cur, (float)scale, 
-		&page_w, &page_h))
-		return;
-	max_x = page_w > display->w ? page_w - display->w : 0;
-	max_y = page_h > display->h ? page_h - display->h : 0;
-
-	/* Select the physical reading edge in logical page coordinates. */
-	if (rtd->right_to_left)
-	{
-		switch (rotation)
-		{
-			case 1: doc->yoffset = 0; break;
-			case 2: doc->xoffset = 0; break;
-			case 3: doc->yoffset = max_y; break;
-			default: doc->xoffset = max_x; break;
-		}
-	}
-	else
-	{
-		switch (rotation)
-		{
-			case 1: doc->yoffset = max_y; break;
-			case 2: doc->xoffset = max_x; break;
-			case 3: doc->yoffset = 0; break;
-			default: doc->xoffset = 0; break;
-		}
-	}
-}
-
 /* Scroll in screen directions and change pages at the corresponding edges. */
 
 
