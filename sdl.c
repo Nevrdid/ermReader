@@ -2659,8 +2659,7 @@ static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
 		double top = g->document_y + g->y_in_spread;
 		int xoffset = doc->xoffset;
 		int max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
-		int spread_x = g->spread_w < display->w
-			? (display->w - g->spread_w) / 2 : -xoffset;
+		int spread_x;
 		int px, py;
 		if (top + g->page_h <= g_continuous_scroll_y
 			|| top >= g_continuous_scroll_y + display->h)
