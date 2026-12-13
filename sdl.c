@@ -2617,7 +2617,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count, anchor;
-	int footer_h = GuiScale(40), footer_y;
+	int footer_h = GuiScale(40), footer_y, footer_font;
 	char footer[96];
 	if (!g_help_active)
 		return;
@@ -2681,14 +2681,16 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 			display->h - footer_h - GuiScale(8), GuiScale(80), line_h,
 			"more", 0x80, 0x80, 0x90);
 	if (panel_extent < display->w / 2)
-		snprintf(footer, sizeof(footer), "D-pad nav/fold  L1/R1 width  B back");
+		snprintf(footer, sizeof(footer), "D-pad:nav/fold L1/R1:width B:back");
 	else
 		snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
+	/* Keep the one-line hint inside the minimum 20% panel width. */
+	footer_font = panel_extent < display->w / 3 ? 9 : GuiScale(14);
 	/* Match the TOC footer: MuPDF text Y is in CSS coordinates, not
 	 * framebuffer pixels. Keep the compact hint in one line. */
 	footer_y = ((display->h - GuiScale(36)) * 3 + 2) / 4;
 	QueueUIText(display, x0, footer_y, panel_extent - GuiScale(8),
-		GuiScale(20), GuiScale(14), footer, 0xA0, 0xA0, 0xB0);
+		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
