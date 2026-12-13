@@ -38,7 +38,7 @@ const char	*help_text =
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"
-"    -step=<fraction>            scroll step as a fraction of the viewport (default: 0.9)\n"
+"    -step=<fraction>            scroll step as a fraction of the viewport (default: 0.2)\n"
 "    -zoomstep=<fraction>        zoom increment as a fraction (default: 1/5)\n"
 "    -rotation=<degrees>         initial reader rotation: 0, 90, 180 or 270\n"
 "    -display-rotation=<degrees> rotate the complete display: 0, 90, 180 or 270\n"
@@ -203,7 +203,7 @@ int	main( int argc, char *argv[] )
 	rtd.c_background.b = 0xFF;
 	rtd.c_background.a = 0xFF;
 	rtd.fit_method = WIDTH;
-	rtd.step = 0.9;
+	rtd.step = 0.2;
 	rtd.zoomstep = 1.2;	/* ~20% per zoom click */
 	rtd.side_by_side = 0;
 	rtd.toc_panel_width = 60;
