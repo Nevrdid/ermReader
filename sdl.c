@@ -1264,7 +1264,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	{
 		DrawUtf8(display, x0, y0, content_w - 16, line_h,
 			"No table of contents", 0xB8, 0xB8, 0xB8);
-		return;
+		goto draw_footer;
 	}
 
 	start = 0;
@@ -1310,6 +1310,7 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 		}
 	}
 
+	draw_footer:
 	DrawUtf8(display, x0, content_h - GuiScale(30), content_w - 2 * pad,
 		line_h, "A: select  Y: find  B: close", 0x80, 0x80, 0x90);
 }
