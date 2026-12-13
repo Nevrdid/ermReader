@@ -21,13 +21,14 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | Input | Action |
 | --- | --- |
 | D-pad | Scroll / navigate the table of contents |
-| A | Fit page to width / select TOC entry |
+| A | Cycle fit mode (width / height / page); select TOC entry |
+| Y (TOC) | Find the section matching the current page |
 | Select + Up | Increase reading font size (EPUB/TXT) |
 | Select + Down | Decrease reading font size (EPUB/TXT) |
 | Select + Left | Rotate clockwise |
 | Select + Right | Rotate counter-clockwise |
 | X / Y | Zoom in / zoom out |
-| L1 / R1 | Previous / next page | (TOC: narrow / widen; Help: widen / narrow, 10% steps, bounded to 20–100%)
+| L1 / R1 | Previous / next page; TOC: L1 narrow / R1 widen; Help: L1 widen / R1 narrow (10% steps, 20–100%) |
 | L2 / R2 | Jump -10 / +10 pages (optional) |
 | Start | Open the centered main menu (Options / Help / Exit) |
 | Select | Open / close the table of contents; hold as a modifier |

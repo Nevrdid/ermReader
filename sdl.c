@@ -70,8 +70,9 @@ static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 typedef struct TOCNode
 {
 	char	*title;
+	char	*uri;
 	int	page;
-		// 0-based page index, -1 if none
+	bool	page_resolved;
 	bool	open;
 	int	n_children;
 	struct TOCNode	**children;
@@ -177,6 +178,7 @@ static const char	*g_help_lines[] = {
 	"Up/Down        Move selection",
 	"Left/Right     Collapse / expand sections",
 	"A              Jump to selected section",
+	"Y              Find current section",
 	"B / Hotkey     Close TOC",
 	"Start          Close TOC",
 	"",
@@ -570,6 +572,47 @@ static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
 	buf[n] = 0;
 	DrawStringBitmap(display, x, y, buf,
 		SDL_MapRGB(display->format, r, g, b));
+}
+
+/* Estimate a single-line UI string's width in MuPDF CSS pixels.
+ * The footer hints are ASCII; use proportional weights rather than a
+ * screen-width breakpoint so the font changes only when the actual label
+ * needs more room. */
+static int EstimateUITextWidth(const char *text, int font_size)
+{
+	const unsigned char *p = (const unsigned char *)text;
+	int width = 0;
+
+	for (; p && *p; p++)
+	{
+		int units = 55; /* typical sans-serif glyph: 0.55em */
+		if (*p == ' ')
+			units = 28;
+		else if (strchr("ilI.,:;!'|", *p))
+			units = 25;
+		else if (strchr("mwMW@%&", *p))
+			units = 85;
+		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p))
+			units = 65;
+		width += (font_size * units + 99) / 100;
+	}
+	return width;
+}
+
+static int FitUITextFontSize(const char *text, int available_width,
+	int preferred_size, int minimum_size)
+{
+	int estimated_width, fitted_size;
+
+	if (!text || available_width <= 0 || preferred_size <= 0)
+		return preferred_size;
+	estimated_width = EstimateUITextWidth(text, preferred_size);
+	if (estimated_width <= available_width)
+		return preferred_size;
+	fitted_size = preferred_size * available_width / estimated_width;
+	if (fitted_size < minimum_size)
+		fitted_size = minimum_size;
+	return fitted_size;
 }
 
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
@@ -975,6 +1018,7 @@ static void	FreeTOC( TOCNode *node )
 	for (i = 0; i < node->n_children; i++)		FreeTOC( node->children[i] );
 	free( node->children );
 	free( node->title );
+	free( node->uri );
 	free( node );
 	return;
 }
@@ -989,6 +1033,9 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 	
 	FreeTOC( g_toc );
 	g_toc = NULL;
+	/* Do not leave flattened entries pointing into the freed tree if a
+	 * subsequent allocation fails during this rebuild. */
+	RebuildTOCFlat();
 	n = db_outline_load( rtd->doc->doc, &items );
 	g_toc = calloc( 1, sizeof( *g_toc ) );
 	if (!g_toc)
@@ -1016,16 +1063,22 @@ static void	BuildTOC( ErmReader_RTD *rtd )
 		
 		if (!node)
 			break;
-		node->title = strdup( items[i].title ? items[i].title : "" );
-		node->page = items[i].page;
-		/* Start with a compact tree; SyncTOCToPage() opens the active path. */
+		/* Transfer the strings; the TOC tree owns them after this point. */
+		node->title = items[i].title;
+		items[i].title = NULL;
+		node->uri = items[i].uri;
+		items[i].uri = NULL;
+		node->page = -1;
+		node->page_resolved = false;
+		/* Start with a compact tree; Y resolves and opens the active path. */
 		node->open = false;
 		
 		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
 		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
-		if (!arr || !node->title)
+		if (!arr)
 		{
 			free( node->title );
+			free( node->uri );
 			free( node );
 			break;
 		}
@@ -1101,26 +1154,39 @@ static void	RebuildTOCFlat( void )
 	return;
 }
 
-/* Select the deepest outline entry whose destination is not after the
- * current page. Later entries win when several destinations share a page. */
-static void	FindTOCForPage( TOCNode *node, int page, TOCNode **best,
-	int *best_page, int *best_depth, int depth )
+static int ResolveTOCNodePage(ErmReader_RTD *rtd, TOCNode *node)
+{
+	if (!node)
+		return -1;
+	if (!node->page_resolved)
+	{
+		node->page = db_outline_resolve_page(rtd->doc->doc, node->uri);
+		node->page_resolved = true;
+	}
+	return node->page;
+}
+
+/* Resolve destinations only when the user asks to find the current section.
+ * Each node caches both successful and failed resolutions for this layout. */
+static void	FindTOCForPage(ErmReader_RTD *rtd, TOCNode *node, int page,
+	TOCNode **best, int *best_page, int *best_depth, int depth)
 {
 	int i;
 
 	for (i = 0; i < node->n_children; i++)
 	{
 		TOCNode *child = node->children[i];
+		int child_page = ResolveTOCNodePage(rtd, child);
 
-		if (child->page >= 0 && child->page <= page
-			&& (child->page > *best_page
-				|| (child->page == *best_page && depth >= *best_depth)))
+		if (child_page >= 0 && child_page <= page
+			&& (child_page > *best_page
+				|| (child_page == *best_page && depth >= *best_depth)))
 		{
 			*best = child;
-			*best_page = child->page;
+			*best_page = child_page;
 			*best_depth = depth;
 		}
-		FindTOCForPage(child, page, best, best_page, best_depth, depth + 1);
+		FindTOCForPage(rtd, child, page, best, best_page, best_depth, depth + 1);
 	}
 }
 
@@ -1151,7 +1217,9 @@ static void CollapseTOCBranches(TOCNode *node)
 	}
 }
 
-static void	SyncTOCToPage( int page )
+/* Select the deepest outline entry at or before the current page. Later
+ * entries win when several destinations share a page. */
+static void	SyncTOCToPage(ErmReader_RTD *rtd, int page)
 {
 	TOCNode *best = NULL;
 	int best_page = -1, best_depth = -1, i;
@@ -1159,9 +1227,14 @@ static void	SyncTOCToPage( int page )
 	if (!g_toc || page < 0)
 		return;
 
-	FindTOCForPage(g_toc, page, &best, &best_page, &best_depth, 0);
+	CollapseTOCBranches(g_toc);
+	g_toc_sel = 0;
+	FindTOCForPage(rtd, g_toc, page, &best, &best_page, &best_depth, 0);
 	if (!best)
+	{
+		RebuildTOCFlat();
 		return;
+	}
 
 	OpenTOCPath(g_toc, best);
 	RebuildTOCFlat();
@@ -1192,7 +1265,10 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	Uint32 sel_bg;
 	int panel_extent, content_w, content_h, origin_x, origin_y;
 	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
+	int footer_h = GuiScale(40);
 	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
+	int footer_y, footer_font;
+	char footer[96];
 	Uint8 er, eg, eb;
 
 	if (!g_toc_active) return;
@@ -1228,14 +1304,15 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 	y0 += row_step;
 	visual_line_h = (line_h * 4 + 2) / 3;
 	if (visual_line_h < line_h) visual_line_h = line_h;
-	max_lines = (origin_y + content_h - y0) / visual_line_h;
-	if (max_lines <= 0) return;
+	/* Reserve a footer row for the panel's controller hints. */
+	max_lines = (origin_y + content_h - footer_h - y0) / visual_line_h;
+	if (max_lines < 0) max_lines = 0;
 
 	if (g_toc_count <= 0)
 	{
 		DrawUtf8(display, x0, y0, content_w - 16, line_h,
 			"No table of contents", 0xB8, 0xB8, 0xB8);
-		return;
+		goto draw_footer;
 	}
 
 	start = 0;
@@ -1280,6 +1357,17 @@ static void RenderTOCContent(SDL_Surface *display, int panel_width)
 					row, er, eg, eb);
 		}
 	}
+
+	draw_footer:
+	snprintf(footer, sizeof(footer), "A: go  Y: find  B: back  L1/R1: width");
+	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
+	footer_font = FitUITextFontSize(footer,
+		((content_w - 2 * pad) * 3) / 4, GuiScale(14), 8);
+	/* DrawUtf8/QueueUIText uses MuPDF CSS Y coordinates (3/4 of
+	 * framebuffer pixels), unlike SDL panel geometry above. */
+	footer_y = ((content_h - GuiScale(36)) * 3 + 2) / 4;
+	QueueUIText(display, x0, footer_y, content_w - 2 * pad,
+		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -1304,10 +1392,12 @@ static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags
 {
 	ErmReader_Document	*doc;
 	
-	if (!node || node->page < 0)
+	if (!node)
 		return 0;
 	
 	doc = rtd->doc;
+	if (ResolveTOCNodePage(rtd, node) < 0)
+		return 0;
 	if (ErmReader_GotoPage( doc, node->page, true ))
 	{
 		*flags |= FLAG_RENDER;
@@ -1505,6 +1595,10 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_A:
 			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
 			{ ListNavStop(); g_toc_active = false; return NORMAL; }
+			break;
+		case SDL_CONTROLLER_BUTTON_Y:
+			SyncTOCToPage(rtd, rtd->doc->page_cur);
+			*flags |= FLAG_OVERLAY;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			AdjustPanelWidth(rtd, false, -1, flags);
@@ -2283,7 +2377,6 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 		if (g_toc) {
 			bool was = g_toc_active;
 			BuildTOC(rtd);
-			SyncTOCToPage(doc->page_cur);
 			g_toc_active = was;
 		}
 	}
@@ -2566,6 +2659,8 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDL_Rect panel;
 	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
 	int visible, i, max_scroll, panel_extent, count, anchor;
+	int footer_h = GuiScale(40), footer_y, footer_font;
+	char footer[96];
 	if (!g_help_active)
 		return;
 
@@ -2577,10 +2672,8 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
 
 	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
-		"Controls  (B / Start: close)", 0xFF, 0xFF, 0xCC);
-	DrawUtf8(display, x0, GuiScale(44), panel_extent - GuiScale(8), line_h,
-		"Up/Down: select   Left/Right: fold   L1: widen   R1: narrow", 0x80, 0x80, 0x90);
-	visible = (display->h - y0 - GuiScale(8)) / visual_line_h;
+		"Controls", 0xFF, 0xFF, 0xCC);
+	visible = (display->h - y0 - footer_h) / visual_line_h;
 	if (visible < 1) visible = 1;
 	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
 	if (anchor < 1) anchor = 1;
@@ -2626,8 +2719,18 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		}
 	}
 	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel.x + panel_extent - GuiScale(88), display->h - GuiScale(36), GuiScale(80),
-			line_h, "more", 0x80, 0x80, 0x90);
+		DrawUtf8(display, panel.x + panel_extent - GuiScale(88),
+			display->h - footer_h - GuiScale(8), GuiScale(80), line_h,
+			"more", 0x80, 0x80, 0x90);
+	snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
+	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
+	footer_font = FitUITextFontSize(footer,
+		((panel_extent - GuiScale(8)) * 3) / 4, GuiScale(14), 8);
+	/* Match the TOC footer: MuPDF text Y is in CSS coordinates, not
+	 * framebuffer pixels. Keep the compact hint in one line. */
+	footer_y = ((display->h - GuiScale(36)) * 3 + 2) / 4;
+	QueueUIText(display, x0, footer_y, panel_extent - GuiScale(8),
+		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
 }
 
 static void RenderMainMenu(SDL_Surface *display)
@@ -2945,7 +3048,8 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	g_help_active = false;
 	EnsureTOC( rtd );
 	CollapseTOCBranches(g_toc);
-	SyncTOCToPage( rtd->doc->page_cur );
+	g_toc_sel = 0;
+	RebuildTOCFlat();
 	g_toc_active = true;
 	*flags |= FLAG_OVERLAY;
 	return TOC;

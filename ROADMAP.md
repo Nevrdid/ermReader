@@ -38,8 +38,7 @@ This file describes work that is still ahead. Completed features and implementat
 
 - Avoid redundant full-frame memory passes. The background `SDL_FillRect` is overwritten by the white clear in `db_render` wherever a page covers the viewport; fill only uncovered margins/background regions. Do not clear the overlay every frame when it has no visible content.
 - Night mode currently adds a full-frame invert pass. Profile its cost and investigate integrating the effect into an existing render/composition pass or otherwise avoiding an additional full-frame memory traversal, without changing its visual result.
-- Prefer an accelerated SDL renderer when available, retain a reliable fallback, and compare accelerated/vsync and software/window-surface paths on target hardware. Log the selected renderer and make fallback behaviour explicit; software rendering may be substantially slower on constrained devices.
-- Resolve TOC page destinations lazily to reduce the cost of opening large outlines. `db_outline_load` currently resolves every item's page destination up front; retain the destination URI and resolve it when the user selects the entry.
+- Prefer an accelerated SDL renderer when available and retain SDL's software renderer as a reliable fallback. Compare accelerated and software renderer performance on target hardware; log the selected renderer and make fallback behaviour explicit.
 - Consider a pre-rendered bitmap-font glyph atlas if overlay redraw profiling justifies it. This is lower priority while overlays are only redrawn on change, but a full TOC redraw can still issue many individual `SDL_FillRect` operations.
 
 - Profile page-turn latency with different MuPDF store sizes; evaluate a larger default for dual-page reading.
@@ -84,7 +83,7 @@ This file describes work that is still ahead. Completed features and implementat
 
 - Verify that a selected external font family actually loads in a real EPUB through the generated `@font-face` rules using `file://` URLs. If MuPDF's HTML resource resolver does not support those absolute file URLs, integrate the catalogue through `fz_install_load_system_font_funcs` instead. Confirm CJK and Arabic glyph coverage on target builds.
 - Avoid laying out reflowable documents twice at open: `db_open` currently performs an A4 layout for page counting, then the viewport layout immediately replaces it. Pass the target dimensions into open or defer the initial layout until the viewport is known.
-- Avoid rebuilding and fully resolving the TOC on every EPUB relayout. Preserve the selected and expanded entries across rotation, resize, and spread changes; resolve outline destinations lazily when selected.
+- Preserve selected and expanded TOC entries across EPUB/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
 
