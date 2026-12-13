@@ -1173,6 +1173,8 @@ static void CollapseTOCBranches(TOCNode *node)
 	}
 }
 
+/* Select the deepest outline entry at or before the current page. Later
+ * entries win when several destinations share a page. */
 static void	SyncTOCToPage(ErmReader_RTD *rtd, int page)
 {
 	TOCNode *best = NULL;
