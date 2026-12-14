@@ -150,6 +150,9 @@ static int g_continuous_reading_font_size = -1;
 static char g_continuous_reading_font[128] = "";
 
 static void InvalidateContinuousRasterCache(void);
+static void EnsureContinuousScrollPosition(ErmReader_RTD *rtd, SDL_Surface *display);
+static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *display);
+static int FirstContinuousPageAfterY(double y);
 
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
@@ -1756,20 +1759,24 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 
 static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int page_delta);
 
-/* Pan horizontally in logical page coordinates. Vertical D-pad input is
- * handled by continuous document scrolling; horizontal input only pans when
- * the page extends beyond the viewport. Dimensions include reader rotation. */
+/* Pan horizontally in logical page coordinates. Once the requested
+ * edge is already reached, move to the adjacent page while retaining the
+ * vertical position within the page. Rotation is handled by
+ * MapControllerButton; RTL only changes which document page is adjacent. */
 static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	ErmReader_Document *doc = rtd->doc;
-	double scale;
+	double scale, local_y;
 	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
+	int edge_tolerance = GuiScale(3);
+	int target_page, target_max_y, page_delta;
 
 	switch (button) {
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
 		default: return 0;
 	}
+	EnsureContinuousScrollPosition(rtd, display);
 	scale = LogicalPDFPageScale(rtd, display);
 	if (db_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h))
 		return 0;
@@ -1780,8 +1787,40 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	else if (old_x > max_x) old_x = max_x;
 	doc->xoffset = old_x;
 
-	/* Vertical movement is continuous across the document. Horizontal
-	 * movement remains panning for pages wider than the viewport. */
+	/* Treat the inner half of the visible page border as the edge. This
+	 * avoids a tiny final pan when fit rounding leaves only a few pixels
+	 * between the viewport and the actual page boundary. */
+	if (edge_tolerance < 1) edge_tolerance = 1;
+	if ((dx < 0 && old_x <= edge_tolerance)
+		|| (dx > 0 && max_x - old_x <= edge_tolerance)) {
+		page_delta = rtd->right_to_left ? -dx : dx;
+		target_page = doc->page_cur + page_delta;
+		if (target_page < 0 || target_page >= doc->page_count
+			|| target_page >= g_continuous_page_count)
+			return 0;
+
+		local_y = g_continuous_scroll_y
+			- g_continuous_pages[doc->page_cur].document_y;
+		if (local_y < 0.0) local_y = 0.0;
+		scale = g_continuous_pages[target_page].scale;
+		if (db_device_size(doc->doc, target_page, (float)scale,
+			&page_w, &page_h))
+			return 0;
+		target_max_y = page_h > display->h ? page_h - display->h : 0;
+		if (local_y > target_max_y) local_y = target_max_y;
+
+		if (!ErmReader_GotoPage(doc, target_page, true))
+			return 0;
+		doc->xoffset = dx < 0
+			? (page_w > display->w ? page_w - display->w : 0) : 0;
+		doc->yoffset = (int)(local_y + 0.5);
+		g_continuous_scroll_y =
+			g_continuous_pages[target_page].document_y + local_y;
+		g_continuous_scroll_initialized = true;
+		SyncContinuousDocumentPosition(rtd, display);
+		return 1;
+	}
+
 	if (max_x == 0)
 		return 0;
 	step = (int)(display->w * rtd->step);
@@ -1789,6 +1828,62 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	proposed_x = old_x + dx * step;
 	doc->xoffset = proposed_x < 0 ? 0 : (proposed_x > max_x ? max_x : proposed_x);
 	return doc->xoffset != old_x;
+}
+
+/* Draw a subtle outline around every page currently visible in the
+ * continuous document viewport. This stays on the UI layer, never in the
+ * cached document strips, and also makes vertical page boundaries visible. */
+static int ContinuousPageBordersVisible(ErmReader_RTD *rtd)
+{
+	return g_state == NORMAL && g_continuous_pages
+		&& g_continuous_page_count > 0;
+}
+
+static void RenderContinuousPageBorders(SDL_Surface *display, ErmReader_RTD *rtd)
+{
+	ErmReader_Document *doc = rtd->doc;
+	double viewport_bottom;
+	int first, page, thickness = GuiScale(6);
+	Uint32 color = SDL_MapRGBA(display->format,
+		rtd->night ? 0xE8 : 0x28,
+		rtd->night ? 0xE8 : 0x28,
+		rtd->night ? 0xE8 : 0x28, 128);
+
+	if (!ContinuousPageBordersVisible(rtd))
+		return;
+	if (thickness < 1) thickness = 1;
+	viewport_bottom = g_continuous_scroll_y + display->h;
+	first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+	for (page = first; page < doc->page_count && page < g_continuous_page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double page_top = g->document_y + g->y_in_spread;
+		int max_x, xoffset, spread_x, x, y, w, h;
+
+		if (g->document_y >= viewport_bottom)
+			break;
+		if (page_top + g->page_h <= g_continuous_scroll_y
+			|| page_top >= viewport_bottom)
+			continue;
+
+		max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+		xoffset = doc->xoffset;
+		if (xoffset < 0) xoffset = 0;
+		if (xoffset > max_x) xoffset = max_x;
+		spread_x = g->spread_w < display->w
+			? (display->w - g->spread_w) / 2 : -xoffset;
+		x = spread_x + g->x_in_spread;
+		y = (int)(page_top - g_continuous_scroll_y + 0.5);
+		w = g->page_w;
+		h = g->page_h;
+		if (w <= 0 || h <= 0)
+			continue;
+
+		SDL_FillRect(display, &(SDL_Rect){x, y, w, thickness}, color);
+		SDL_FillRect(display, &(SDL_Rect){x, y + h - thickness, w, thickness}, color);
+		SDL_FillRect(display, &(SDL_Rect){x, y, thickness, h}, color);
+		SDL_FillRect(display, &(SDL_Rect){x + w - thickness, y, thickness, h}, color);
+	}
 }
 
 /* Zoom a logical single page around the viewport centre. */
@@ -2012,24 +2107,63 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, spread_w, max_x;
     int dx = 0, old_x, proposed_x, step;
-    double scale;
+    int edge_tolerance = GuiScale(3);
+    int current_start, current_end, page_delta, target_page, target_max_y;
+    double scale, local_y;
 
     switch (button) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
         default: return 0;
     }
+    EnsureContinuousScrollPosition(rtd, display);
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh))
+        /* Incompatible fixed-layout pairs are separate virtual stops. */
         return ScrollLogicalPDFPage(rtd, display, button);
 
     spread_w = lw + rw;
     max_x = spread_w > display->w ? spread_w - display->w : 0;
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
+
+    /* Treat the inner half of the visible page border as the spread edge,
+     * avoiding a tiny final pan caused by fit-size rounding. */
+    if (edge_tolerance < 1) edge_tolerance = 1;
+    if ((dx < 0 && old_x <= edge_tolerance)
+        || (dx > 0 && max_x - old_x <= edge_tolerance)) {
+        current_start = lp < rp ? lp : rp;
+        current_end = lp > rp ? lp : rp;
+        page_delta = rtd->right_to_left ? -dx : dx;
+        target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
+        if (target_page < 0 || target_page >= doc->page_count
+            || target_page >= g_continuous_page_count)
+            return 0;
+
+        local_y = g_continuous_scroll_y
+            - g_continuous_pages[current_start].document_y;
+        if (local_y < 0.0)
+            local_y = 0.0;
+        target_max_y = g_continuous_pages[target_page].spread_h > display->h
+            ? g_continuous_pages[target_page].spread_h - display->h : 0;
+        if (local_y > target_max_y)
+            local_y = target_max_y;
+
+        if (!ErmReader_GotoPage(doc, target_page, true))
+            return 0;
+        max_x = g_continuous_pages[target_page].spread_w > display->w
+            ? g_continuous_pages[target_page].spread_w - display->w : 0;
+        doc->xoffset = dx < 0 ? max_x : 0;
+        doc->yoffset = (int)(local_y + 0.5);
+        g_continuous_scroll_y =
+            g_continuous_pages[target_page].document_y + local_y;
+        g_continuous_scroll_initialized = true;
+        SyncContinuousDocumentPosition(rtd, display);
+        return 1;
+    }
+
     if (max_x == 0)
         return 0;
-
     step = (int)(display->w * rtd->step);
     if (step < 1) step = 1;
     proposed_x = old_x + dx * step;
@@ -2756,12 +2890,14 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		bool page_indicator_visible = g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
+		bool page_borders_visible = ContinuousPageBordersVisible(rtd);
 		bool action_message_visible = g_state == NORMAL && g_action_message[0]
 			&& g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
 		g_overlay_visible = g_toc_active || g_help_active
 			|| g_state == MAIN_MENU || g_state == OPTIONS
-			|| page_indicator_visible || action_message_visible;
+			|| page_indicator_visible || action_message_visible
+			|| page_borders_visible;
 		/* An empty overlay needs no surface clear, text composition, upload,
 		 * or second texture copy. Its stale texture is simply not presented. */
 		if (g_overlay_visible)
@@ -2778,6 +2914,8 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
 			if (action_message_visible)
 				RenderActionMessage(g_overlay_fb);
+			if (page_borders_visible)
+				RenderContinuousPageBorders(g_overlay_fb, rtd);
 			FlushUIText(g_overlay_fb, doc->doc);
 		}
 	}

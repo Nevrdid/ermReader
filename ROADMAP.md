@@ -31,8 +31,7 @@ This file describes work that is still ahead. Completed features and implementat
 - Adaptive spread pairing is based on the original consecutive page slots (1–2, 3–4, etc.); do not shift pages across slots to find a better match. For horizontal spreads compare rendered heights. A small tolerance (currently intended to be at most 2 logical pixels at unzoomed fit scale) avoids rejecting pairs due to rounding. Zoom must not change which pages are paired.
 - If a fixed pair is incompatible on its stacking axis, treat both pages as separate navigation stops and fit each as one slot of the virtual spread so its apparent scale remains consistent with dual-page reading. Compatible pairs may differ on the non-stacking axis; the full spread remains scrollable, even if the partner initially extends beyond the viewport.
 - Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and L1/R1 page-turn positioning.
-- Revisit page-turn entry points so navigation can continue from where the previous page/spread was exited rather than always using a fixed corner. Coordinate this with continuous scrolling, including bottom-entry behaviour.
-- In single-page RTL, horizontal arrival should follow the direction of the key pressed, not simply the reading-order side.
+- In single-page mode, horizontal D-pad input pans oversized pages, then turns to the adjacent page at the reached edge. In dual-page mode, pan the spread first, then turn to the adjacent spread at its reached edge; incompatible fixed-layout pairs remain separate navigation stops. Show a subtle outline around visible page boundaries so all four edges are clear. Preserve the vertical position within the current page/spread across D-pad turns, clamping it for shorter destinations; enter from the opposite horizontal edge. L1/R1 continue to enter at the top.
 
 ### Rendering invalidation and overlay work
 
