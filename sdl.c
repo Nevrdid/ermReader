@@ -44,6 +44,7 @@
 # include <SDL_gamecontroller.h>
 #endif
 #include "ermreader.h"
+#include "controller_mapping.h"
 
 #ifndef ERMREADER_VERSION
 #define ERMREADER_VERSION "unknown"
@@ -1506,86 +1507,13 @@ static int IsDpadButton(Uint8 button)
 		|| button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
 }
 
-/* Convert SDL GameController button IDs into the reader's logical controls. */
+/* SDL button mapping is implemented and tested in controller_mapping.c. */
 static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
-	int rotation = rtd->doc->rotation & 3;
-	int face_rotation = rtd->face_buttons_rotate ? rotation : 0;
-	int dpad_rotation = g_hotkey_button_held ? face_rotation : rotation;
-
-	if (rtd->xbox_layout)
-	{
-		if (button == SDL_CONTROLLER_BUTTON_A) button = SDL_CONTROLLER_BUTTON_B;
-		else if (button == SDL_CONTROLLER_BUTTON_B) button = SDL_CONTROLLER_BUTTON_A;
-		else if (button == SDL_CONTROLLER_BUTTON_X) button = SDL_CONTROLLER_BUTTON_Y;
-		else if (button == SDL_CONTROLLER_BUTTON_Y) button = SDL_CONTROLLER_BUTTON_X;
-	}
-
-	/* Plain D-pad navigation always follows document orientation. When held
-	 * with Select, it follows the face-button rotation setting instead. */
-	switch (dpad_rotation)
-	{
-		case 1:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_LEFT: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
-			}
-			break;
-		case 2:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_LEFT: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
-			}
-			break;
-		case 3:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_DPAD_UP: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
-				case SDL_CONTROLLER_BUTTON_DPAD_LEFT: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
-			}
-			break;
-		default:
-			break;
-	}
-
-	/* Face-button bindings rotate only when explicitly enabled. */
-	switch (face_rotation)
-	{
-		case 1:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_B; break;
-			}
-			break;
-		case 2:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_X; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_A; break;
-			}
-			break;
-		case 3:
-			switch (button) {
-				case SDL_CONTROLLER_BUTTON_A: button = SDL_CONTROLLER_BUTTON_B; break;
-				case SDL_CONTROLLER_BUTTON_B: button = SDL_CONTROLLER_BUTTON_Y; break;
-				case SDL_CONTROLLER_BUTTON_X: button = SDL_CONTROLLER_BUTTON_A; break;
-				case SDL_CONTROLLER_BUTTON_Y: button = SDL_CONTROLLER_BUTTON_X; break;
-			}
-			break;
-		default:
-			break;
-	}
-
-	return button;
+	return (Uint8)ermreader_map_controller_button(button, rtd->doc->rotation,
+		rtd->xbox_layout, rtd->face_buttons_rotate, g_hotkey_button_held);
 }
+
 static void	TOCStepSel( int dir )
 {
 	if (g_toc_count <= 0)
