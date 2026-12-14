@@ -2103,24 +2103,60 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, spread_w, max_x;
     int dx = 0, old_x, proposed_x, step;
-    double scale;
+    int current_start, current_end, page_delta, target_page, target_max_y;
+    double scale, local_y;
 
     switch (button) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
         default: return 0;
     }
+    EnsureContinuousScrollPosition(rtd, display);
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
         &lw, &lh, &rw, &rh))
+        /* Incompatible fixed-layout pairs are separate virtual stops. */
         return ScrollLogicalPDFPage(rtd, display, button);
 
     spread_w = lw + rw;
     max_x = spread_w > display->w ? spread_w - display->w : 0;
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
+
+    /* Once the requested spread edge is reached, advance by one virtual
+     * spread. A spread that fits the viewport is already at both edges. */
+    if ((dx < 0 && old_x == 0) || (dx > 0 && old_x == max_x)) {
+        current_start = lp < rp ? lp : rp;
+        current_end = lp > rp ? lp : rp;
+        page_delta = rtd->right_to_left ? -dx : dx;
+        target_page = page_delta > 0 ? current_end + 1 : current_start - 1;
+        if (target_page < 0 || target_page >= doc->page_count
+            || target_page >= g_continuous_page_count)
+            return 0;
+
+        local_y = g_continuous_scroll_y
+            - g_continuous_pages[current_start].document_y;
+        if (local_y < 0.0)
+            local_y = 0.0;
+        target_max_y = g_continuous_pages[target_page].spread_h > display->h
+            ? g_continuous_pages[target_page].spread_h - display->h : 0;
+        if (local_y > target_max_y)
+            local_y = target_max_y;
+
+        if (!ErmReader_GotoPage(doc, target_page, true))
+            return 0;
+        max_x = g_continuous_pages[target_page].spread_w > display->w
+            ? g_continuous_pages[target_page].spread_w - display->w : 0;
+        doc->xoffset = dx < 0 ? max_x : 0;
+        doc->yoffset = (int)(local_y + 0.5);
+        g_continuous_scroll_y =
+            g_continuous_pages[target_page].document_y + local_y;
+        g_continuous_scroll_initialized = true;
+        SyncContinuousDocumentPosition(rtd, display);
+        return 1;
+    }
+
     if (max_x == 0)
         return 0;
-
     step = (int)(display->w * rtd->step);
     if (step < 1) step = 1;
     proposed_x = old_x + dx * step;
