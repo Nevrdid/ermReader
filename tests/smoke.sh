@@ -230,6 +230,7 @@ if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
     raise SystemExit(1)
 width, height = struct.unpack(">II", header[16:24])
 if width > 160 or height > 120 or width < 1 or height < 1:
+    print(f"actual PNG dimensions: {width}x{height}; requested maximum: 160x120", file=sys.stderr)
     raise SystemExit(1)
 PYDIM
 PASS=$((PASS + 1))
