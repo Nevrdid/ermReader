@@ -1823,6 +1823,77 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	return doc->xoffset != old_x;
 }
 
+/* Mark the horizontal page edges that can turn to an adjacent page.
+ * This is drawn on the UI layer, never into the cached document strips. */
+static int HorizontalEdgeMarkerMask(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+	ErmReader_Document *doc = rtd->doc;
+	double scale;
+	int page_w, page_h, max_x, xoffset, mask = 0, dx, target_page;
+
+	if (g_state != NORMAL || rtd->side_by_side || !g_continuous_pages
+		|| doc->page_cur < 0 || doc->page_cur >= g_continuous_page_count)
+		return 0;
+	scale = LogicalPDFPageScale(rtd, display);
+	if (db_device_size(doc->doc, doc->page_cur, (float)scale,
+		&page_w, &page_h))
+		return 0;
+	max_x = page_w > display->w ? page_w - display->w : 0;
+	xoffset = doc->xoffset;
+	if (xoffset < 0) xoffset = 0;
+	if (xoffset > max_x) xoffset = max_x;
+
+	for (dx = -1; dx <= 1; dx += 2)
+	{
+		if ((dx < 0 && xoffset != 0)
+			|| (dx > 0 && xoffset != max_x))
+			continue;
+		target_page = doc->page_cur + (rtd->right_to_left ? -dx : dx);
+		if (target_page < 0 || target_page >= doc->page_count
+			|| target_page >= g_continuous_page_count)
+			continue;
+		mask |= dx < 0 ? 1 : 2;
+	}
+	return mask;
+}
+
+static void RenderHorizontalEdgeMarkers(SDL_Surface *display, ErmReader_RTD *rtd)
+{
+	int mask = HorizontalEdgeMarkerMask(rtd, display);
+	int y = display->h / 2;
+	int marker_h = GuiScale(48), marker_w = GuiScale(3);
+	int tick_w = GuiScale(8), tick_h = GuiScale(2);
+	Uint32 color = SDL_MapRGBA(display->format,
+		rtd->night ? 0xE8 : 0x28,
+		rtd->night ? 0xE8 : 0x28,
+		rtd->night ? 0xE8 : 0x28, 190);
+	int x, top;
+
+	if (!mask)
+		return;
+	if (marker_h > display->h / 3) marker_h = display->h / 3;
+	if (marker_h < 12) marker_h = display->h < 12 ? display->h : 12;
+	if (marker_w < 1) marker_w = 1;
+	if (tick_w < 3) tick_w = 3;
+	if (tick_h < 1) tick_h = 1;
+	top = y - marker_h / 2;
+
+	if (mask & 1)
+	{
+		x = 2;
+		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
+		SDL_FillRect(display, &(SDL_Rect){x, y - tick_h / 2,
+			tick_w, tick_h}, color);
+	}
+	if (mask & 2)
+	{
+		x = display->w - marker_w - 2;
+		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
+		SDL_FillRect(display, &(SDL_Rect){display->w - tick_w, y - tick_h / 2,
+			tick_w, tick_h}, color);
+	}
+}
+
 /* Zoom a logical single page around the viewport centre. */
 static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
 {
@@ -2788,12 +2859,14 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		bool page_indicator_visible = g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
+		bool edge_markers_visible = HorizontalEdgeMarkerMask(rtd, DrawSurface()) != 0;
 		bool action_message_visible = g_state == NORMAL && g_action_message[0]
 			&& g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
 		g_overlay_visible = g_toc_active || g_help_active
 			|| g_state == MAIN_MENU || g_state == OPTIONS
-			|| page_indicator_visible || action_message_visible;
+			|| page_indicator_visible || action_message_visible
+			|| edge_markers_visible;
 		/* An empty overlay needs no surface clear, text composition, upload,
 		 * or second texture copy. Its stale texture is simply not presented. */
 		if (g_overlay_visible)
@@ -2810,6 +2883,8 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
 			if (action_message_visible)
 				RenderActionMessage(g_overlay_fb);
+			if (edge_markers_visible)
+				RenderHorizontalEdgeMarkers(g_overlay_fb, rtd);
 			FlushUIText(g_overlay_fb, doc->doc);
 		}
 	}
