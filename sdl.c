@@ -253,18 +253,13 @@ static SDL_Surface *DrawSurface(void);
 /* Combined-spread geometry: offsets are device pixels from the spread's
  * leading top-left corner, allowing either page to move across the viewport. */
 
-static RState	OpenHelpPanel( unsigned short *flags );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
-static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
-static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 
 static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
 {
 	if (g_help_active)
 		RenderHelpContent(display, rtd);
 }
-
-static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags );
 
 /* ---- SDL2 display ----
  * PDF drawing goes into framebuffer, an off-screen XRGB8888 surface. Overlay drawing
