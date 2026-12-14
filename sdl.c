@@ -2403,16 +2403,17 @@ static void FreeContinuousRasterCache(void)
 	g_continuous_cache_night = -1;
 }
 
-/* Keep only enough full-width strips to cover one viewport plus one spare
- * strip. The 5 MiB cap includes the ring and scratch strip and keeps extra raster memory predictable on small
- * handhelds; if allocation would exceed it, rendering falls back uncached. */
+/* Keep enough full-width strips for one viewport plus one spare strip.
+ * The 5 MiB budget covers both pixel buffers and the strip tags; if it would
+ * be exceeded, rendering falls back to the uncached path. */
 static int EnsureContinuousRasterCache(SDL_Surface *display)
 {
 	int count = (display->h + CONTINUOUS_RASTER_STRIP_HEIGHT - 1)
 		/ CONTINUOUS_RASTER_STRIP_HEIGHT + 1;
 	int cache_h = count * CONTINUOUS_RASTER_STRIP_HEIGHT;
 	size_t bytes = (size_t)display->w
-		* (size_t)(cache_h + CONTINUOUS_RASTER_STRIP_HEIGHT) * 4u;
+		* (size_t)(cache_h + CONTINUOUS_RASTER_STRIP_HEIGHT) * 4u
+		+ (size_t)count * sizeof(*g_continuous_strip_tags);
 	if (bytes > CONTINUOUS_RASTER_CACHE_LIMIT)
 	{
 		FreeContinuousRasterCache();
@@ -2552,14 +2553,20 @@ static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
 		SDL_Rect src, dst;
 		if (g_continuous_strip_tags[slot] != strip
 			&& !RenderContinuousRasterStrip(rtd, display, strip, failed_page))
+		{
+			FreeContinuousRasterCache();
 			return RenderContinuousDocumentUncached(rtd, display, failed_page);
+		}
 		if (dest_y + copy_h > display->h) copy_h = display->h - dest_y;
 		if (copy_h <= 0) continue;
 		src.x = 0; src.y = slot_y + src_y;
 		src.w = display->w; src.h = copy_h;
 		dst.x = 0; dst.y = dest_y; dst.w = display->w; dst.h = copy_h;
 		if (SDL_BlitSurface(g_continuous_strip_cache, &src, display, &dst) != 0)
+		{
+			FreeContinuousRasterCache();
 			return RenderContinuousDocumentUncached(rtd, display, failed_page);
+		}
 	}
 	g_rendered_content_this_frame = true;
 	return 0;
@@ -3872,6 +3879,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	
 	ErmReader_SaveAllLastPages( rtd );
 	InvalidateContinuousGeometry();
+	FreeContinuousRasterCache();
 	if (controller) SDL_GameControllerClose( controller );
 	DestroyFramebuffer();
 	if (g_renderer)
