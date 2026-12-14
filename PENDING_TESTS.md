@@ -24,7 +24,6 @@ A code review or commit is not a build/device test. Record failures only while t
 ### Persistence
 
 - [ ] Verify state saving after normal exit and forced termination during/after the debounce and atomic-write window.
-- [ ] Verify fit mode (width/height/page/none) is saved globally when changed with A or Options, restored for different documents on the next launch, and overridden by an explicit `-fit=` command-line option; confirm older settings files without `fit_method` retain the default width mode.
 - [ ] Verify `face_buttons_rotate` defaults to `0`, is saved as `1` after a launch with `-face-button-rotation`, and is restored on the next launch; verify `-face-button-rotation=false` overrides a saved `1`, then persists `0` on exit; verify bare `-face-button-rotation` and `-face-button-rotation=true` both enable it, while invalid boolean values are rejected. Confirm older settings files without the key retain the default `0`.
 - [ ] Verify Hotkey+X toggles the cover-page offset, resets spread positioning, persists the setting across launches, and leaves normal X zoom unchanged when Hotkey is not held.
 
