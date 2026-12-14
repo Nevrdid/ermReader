@@ -61,6 +61,9 @@ jobs:
             SDL2_CONFIG="$(command -v sdl2-config)" \
             smoke
 
+      - name: Test binary package license notice collection
+        run: sh tests/package-third-party-notices.sh
+
   aarch64-device-build:
     name: AArch64 device build (Ubuntu 20.04)
     # Device builds are intentionally limited to main and manual dispatches from main.
@@ -154,7 +157,21 @@ jobs:
           LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$HERE/ermReader" "$@"
           EOF
           chmod 755 dist/ermReader-aarch64/run-ermreader
+          sh scripts/package-third-party-notices.sh dist/ermReader-aarch64
+
+          # Fail the build if the distributable is missing its legal materials.
+          test -s dist/ermReader-aarch64/LICENSE
+          test -s dist/ermReader-aarch64/THIRD_PARTY.md
+          test -d dist/ermReader-aarch64/licenses/MuPDF
+          test -d dist/ermReader-aarch64/licenses/libarchive
+          test -d dist/ermReader-aarch64/licenses/SDL2
+
           tar -czf ermReader-aarch64-ubuntu20.04.tar.gz -C dist ermReader-aarch64
+          tar -tzf ermReader-aarch64-ubuntu20.04.tar.gz | grep -Fx 'ermReader-aarch64/LICENSE'
+          tar -tzf ermReader-aarch64-ubuntu20.04.tar.gz | grep -Fx 'ermReader-aarch64/THIRD_PARTY.md'
+          tar -tzf ermReader-aarch64-ubuntu20.04.tar.gz | grep -F 'ermReader-aarch64/licenses/MuPDF/'
+          tar -tzf ermReader-aarch64-ubuntu20.04.tar.gz | grep -F 'ermReader-aarch64/licenses/libarchive/'
+          tar -tzf ermReader-aarch64-ubuntu20.04.tar.gz | grep -F 'ermReader-aarch64/licenses/SDL2/'
 
       - name: Upload AArch64 device package
         uses: actions/upload-artifact@v4
