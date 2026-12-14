@@ -1768,6 +1768,7 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	ErmReader_Document *doc = rtd->doc;
 	double scale, local_y;
 	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
+	int edge_tolerance = GuiScale(3);
 	int target_page, target_max_y, page_delta;
 
 	switch (button) {
@@ -1786,9 +1787,12 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	else if (old_x > max_x) old_x = max_x;
 	doc->xoffset = old_x;
 
-	/* An outward press at the reached edge turns the page. A press that
-	 * moves the viewport to the edge is still consumed by horizontal panning. */
-	if ((dx < 0 && old_x == 0) || (dx > 0 && old_x == max_x)) {
+	/* Treat the inner half of the visible page border as the edge. This
+	 * avoids a tiny final pan when fit rounding leaves only a few pixels
+	 * between the viewport and the actual page boundary. */
+	if (edge_tolerance < 1) edge_tolerance = 1;
+	if ((dx < 0 && old_x <= edge_tolerance)
+		|| (dx > 0 && max_x - old_x <= edge_tolerance)) {
 		page_delta = rtd->right_to_left ? -dx : dx;
 		target_page = doc->page_cur + page_delta;
 		if (target_page < 0 || target_page >= doc->page_count
@@ -2103,6 +2107,7 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, spread_w, max_x;
     int dx = 0, old_x, proposed_x, step;
+    int edge_tolerance = GuiScale(3);
     int current_start, current_end, page_delta, target_page, target_max_y;
     double scale, local_y;
 
@@ -2122,9 +2127,11 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
 
-    /* Once the requested spread edge is reached, advance by one virtual
-     * spread. A spread that fits the viewport is already at both edges. */
-    if ((dx < 0 && old_x == 0) || (dx > 0 && old_x == max_x)) {
+    /* Treat the inner half of the visible page border as the spread edge,
+     * avoiding a tiny final pan caused by fit-size rounding. */
+    if (edge_tolerance < 1) edge_tolerance = 1;
+    if ((dx < 0 && old_x <= edge_tolerance)
+        || (dx > 0 && max_x - old_x <= edge_tolerance)) {
         current_start = lp < rp ? lp : rp;
         current_end = lp > rp ? lp : rp;
         page_delta = rtd->right_to_left ? -dx : dx;
