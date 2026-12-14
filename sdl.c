@@ -2204,7 +2204,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			{
 				if (CreateFramebuffer(logical_w, logical_h) != 0)
 				{
-					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
+					fprintf(stderr, "ermReader: logical framebuffer allocation failed during rotation: %s\n",
 						SDL_GetError());
 					*failed_page = doc->page_cur;
 					return -2; /* Fatal: the display cannot follow the requested rotation. */
