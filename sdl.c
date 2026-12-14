@@ -53,14 +53,12 @@
 #define ERMREADER_VERSION "unknown"
 #endif
 
-
 #define FLAG_QUIT	0x0001
 #define FLAG_RENDER	0x0002
 #define FLAG_OVERLAY	0x0004
 
 /* SDL's mapped Back control is the reader's hold-to-use hotkey. */
 #define READER_HOTKEY_BUTTON SDL_CONTROLLER_BUTTON_BACK
-
 
 typedef enum
 {
@@ -145,15 +143,6 @@ static int GuiScale(int value)
 	int size = g_gui_font_size > 0 ? g_gui_font_size : 21;
 	return (value * size + 10) / 21;
 }
-
-/* Estimate a single-line UI string's width in MuPDF CSS pixels.
- * The footer hints are ASCII; use proportional weights rather than a
- * screen-width breakpoint so the font changes only when the actual label
- * needs more room. */
-
-
-
-
 
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
@@ -259,7 +248,6 @@ static int HelpLineAtVisibleIndex(int index)
 	return -1;
 }
 
-
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
 static SDL_Surface *DrawSurface(void);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
@@ -303,7 +291,6 @@ static void Present(bool content_dirty, bool overlay_dirty)
 		content_dirty, overlay_dirty);
 }
 
-
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
 
 static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
@@ -333,18 +320,6 @@ void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 colo
 		css_font_size, str, r, g, b);
 	SDL_SetClipRect(display, &pixel_clip);
 }
-
-/* Queue Unicode labels for one batched MuPDF render per overlay surface.
- * db_render_ui_text lays out CSS coordinates at 3/4 scale and rasterizes at
- * 4/3. Keep this legacy helper for TOC/Help, whose layout uses CSS units. */
-/* Menu and dialog geometry is expressed in actual framebuffer pixels, like
- * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
- * used by MuPDF; horizontal coordinates already round-trip unchanged. */
-
-
-
-
-
 
 static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsigned short *flags)
 {
@@ -471,7 +446,6 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 			return g_help_lines[line];
 	}
 }
-
 
 /* Input has already been rotated into logical overlay coordinates. */
 static int TOCSelectDirection(Uint8 button)
@@ -1657,7 +1631,7 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	}
 	return 0;
 }
- 
+
 static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bool render_overlay )
 {
 	ErmReader_Document *doc = rtd->doc;
@@ -1777,9 +1751,6 @@ static void	CloseCurrentFile( ErmReader_RTD *rtd, unsigned short *flags )
 	*flags &= ~FLAG_RENDER;
 }
 
-/* Scroll in screen directions and change pages at the corresponding edges. */
-
-
 static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
     unsigned short *flags)
 {
@@ -1830,7 +1801,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 		*flags |= FLAG_OVERLAY;
 		return g_help_return_state;
 	}
-	
+
 	g_toc_active = false;
 	ListNavStop();
 	g_help_active = true;
@@ -1864,10 +1835,6 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 	SDLPanels_RenderHelp(display, g_gui_font_size, rtd->help_panel_width,
 		rows, count, SDLPanels_HelpSelection(), SDLPanels_HelpScroll());
 }
-
-
-
-
 
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
@@ -2058,7 +2025,7 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 		*flags |= FLAG_OVERLAY;
 		return NORMAL;
 	}
-	
+
 	g_help_active = false;
 	SDLPanels_TOCEnsureLoaded(rtd->doc->doc);
 	SDLPanels_TOCReset();
@@ -2280,14 +2247,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	g_help_reflowable_document = db_is_reflowable(rtd->doc->doc);
 	g_gui_font_size = rtd->gui_font_size >= 14 && rtd->gui_font_size <= 30
 		? rtd->gui_font_size : 21;
-	
+
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
 		ShutdownReaderSession();
 		return ERMREADER_EXIT_SDL_INIT;
 	}
-	
+
 	/* Open the first recognized SDL GameController at startup. */
 	SDL_GameControllerEventState( SDL_ENABLE );
 	controller = OpenFirstController();
@@ -2312,7 +2279,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			ww = 640;
 			wh = 480;
 		}
-		
+
 		/* SDL reads SDL_RENDER_DRIVER and SDL_RENDER_VSYNC from the process
 		 * environment as hints. Do not set either here: launchers must be able
 		 * to choose per-device defaults. Read them back for diagnostics before
@@ -2364,10 +2331,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		ShutdownReaderSession();
 		return ERMREADER_EXIT_RENDER;
 	}
-	
+
 	state_snapshot = *rtd->doc;
 	g_page_indicator_page = rtd->doc->page_cur;
-	
+
 	do
 	{
 		if ((flags & FLAG_QUIT))
@@ -2482,7 +2449,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			g_has_presented_frame = true;
 			flags &= (unsigned short)~(FLAG_RENDER | FLAG_OVERLAY);
 		}
-		
+
 		event_count = 0;
 		{
 			Uint32 now = SDL_GetTicks();
@@ -2521,7 +2488,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				continue;
 			}
 		}
-		
+
 		do
 		{
 			switch (event.type)
@@ -2691,7 +2658,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 								flags |= FLAG_QUIT;
 								break;
 							}
-							
+
 						}
 						flags |= FLAG_RENDER;
 					}
@@ -2704,15 +2671,14 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 
 			event_count++;
-			
+
 		}	while (event_count && SDL_PollEvent( &event ));
-		
+
 	}	while (!(flags&FLAG_QUIT));
-	
+
 	ErmReader_SaveAllLastPages( rtd );
 	if (controller) SDL_GameControllerClose( controller );
 	ShutdownReaderSession();
-	
-	
+
 	return exit_status;
 }
