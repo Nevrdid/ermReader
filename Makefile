@@ -54,7 +54,7 @@ SDL2_LIBS ?= $(shell $(SDL2_CONFIG) --libs)
 CFLAGS := -O2 -Wall -DERMREADER_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include -I$(LIBARCHIVE)/include $(SDL2_CFLAGS)
 LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib -L$(LIBARCHIVE)/lib $(SYSROOT_LIBDIR)
 LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -lstdc++ -lm
-OBJS := main.o ermreader.o sdl.o document_backend.o font_catalog.o
+OBJS := main.o ermreader.o sdl.o document_backend.o font_catalog.o controller_mapping.o
 DEPFILES := $(OBJS:.o=.d)
 DEPFLAGS = -MMD -MP -MF $(@:.o=.d) -MT $@
 
@@ -84,5 +84,6 @@ clean:
 smoke: ermReader
 	sh tests/smoke.sh ./ermReader
 	CC="$(CC)" sh tests/font_catalog.sh
+	CC="$(CC)" SDL2_CFLAGS="$(SDL2_CFLAGS)" sh tests/controller_mapping.sh
 
 .PHONY: all install clean smoke
