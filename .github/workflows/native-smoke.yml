@@ -63,6 +63,7 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          dpkg --add-architecture arm64
           apt-get update
           apt-get install --yes --no-install-recommends \
             ca-certificates \
@@ -112,8 +113,9 @@ jobs:
         run: |
           file ermReader
           readelf -h ermReader | grep -E 'Class:|Machine:'
-          if readelf --version-info ermReader | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | grep -qv '^GLIBC_2\.31$'; then
-            echo "Unexpected glibc symbol version above the Ubuntu 20.04 baseline." >&2
+          max_glibc=$(readelf --version-info ermReader | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -Vu | tail -n 1)
+          if [ -z "$max_glibc" ] || ! dpkg --compare-versions "$max_glibc" le 2.31; then
+            echo "Unexpected glibc symbol version: ${max_glibc:-none} (Ubuntu 20.04 baseline is 2.31)." >&2
             exit 1
           fi
 
