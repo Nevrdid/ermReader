@@ -182,7 +182,6 @@ static const char	*g_help_lines[] = {
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
-	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Open table of contents",
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
@@ -207,15 +206,6 @@ static const char	*g_help_lines[] = {
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
 	"Rotate the reader to match the handheld orientation",
 	"",
-	"In document TOC",
-	"",
-	"Up/Down        Move selection",
-	"Left/Right     Collapse / expand sections",
-	"A              Jump to selected section",
-	"Y              Find current section",
-	"B / Hotkey     Close TOC",
-	"Start          Close TOC",
-	"",
 	"Optional controls",
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
@@ -227,7 +217,7 @@ static const char	*g_help_lines[] = {
 	"License: AGPL-3.0-only",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
-#define HELP_SECTION_COUNT 6
+#define HELP_SECTION_COUNT 5
 #define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 15
 #define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 16
 static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
@@ -240,9 +230,8 @@ static int HelpSectionForLine(int line)
 	if (!strcmp(title, "Game controller controls")) return 0;
 	if (!strcmp(title, "Combo shortcuts (Hotkey: Select)")) return 1;
 	if (!strcmp(title, "Reading behaviour")) return 2;
-	if (!strcmp(title, "In document TOC")) return 3;
-	if (!strcmp(title, "Optional controls")) return 4;
-	if (!strcmp(title, "About ermReader")) return 5;
+	if (!strcmp(title, "Optional controls")) return 3;
+	if (!strcmp(title, "About ermReader")) return 4;
 	return -1;
 }
 
@@ -1477,16 +1466,16 @@ static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 	if (button == SDL_CONTROLLER_BUTTON_X)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			zoomed = ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
 		else
-			zoomed = ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
+			zoomed = ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
 	}
 	else if (button == SDL_CONTROLLER_BUTTON_Y)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			zoomed = ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
 		else
-			zoomed = ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
+			zoomed = ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
 	}
 	if (zoomed)
 	{
@@ -1546,7 +1535,7 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
 			return buffer;
 		case 4:
-			snprintf(buffer, size, "%s / %-10s Zoom out / zoom in", x, y);
+			snprintf(buffer, size, "%s / %-10s Zoom in / zoom out", x, y);
 			return buffer;
 		case 10:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
@@ -1556,15 +1545,6 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 			return buffer;
 		case 20:
 			snprintf(buffer, size, "Hotkey+%-7s Toggle cover-page offset", x);
-			return buffer;
-		case 37:
-			snprintf(buffer, size, "%-14s Jump to selected section", a);
-			return buffer;
-		case 38:
-			snprintf(buffer, size, "%-14s Find current section", y);
-			return buffer;
-		case 39:
-			snprintf(buffer, size, "%s / Hotkey     Close TOC", b);
 			return buffer;
 		default:
 			return g_help_lines[line];
