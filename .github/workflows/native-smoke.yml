@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest run active for each PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-smoke:
     name: Native headless smoke tests
