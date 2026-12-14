@@ -37,12 +37,12 @@ copy_component_notices() {
 
     # Preserve the upstream directory structure and every conventional
     # license/notice file, including notices nested in bundled subprojects.
-    count=$(find "$source_dir" -type f \\( \
+    count=$(find "$source_dir" -type f \( \
         -iname 'copying*' -o \
         -iname 'license*' -o \
         -iname 'licence*' -o \
         -iname 'notice*' -o \
-        -iname 'copyright*' \\) -print | wc -l)
+        -iname 'copyright*' \) -print | wc -l)
 
     if [ "$count" -eq 0 ]; then
         echo "No license or notice files found for $component in $source_dir" >&2
@@ -51,12 +51,12 @@ copy_component_notices() {
 
     (
         cd "$source_dir"
-        find . -type f \\( \
+        find . -type f \( \
             -iname 'copying*' -o \
             -iname 'license*' -o \
             -iname 'licence*' -o \
             -iname 'notice*' -o \
-            -iname 'copyright*' \\) \
+            -iname 'copyright*' \) \
             -exec sh -c '
                 destination=$1
                 shift
