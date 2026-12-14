@@ -99,6 +99,7 @@ with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
         '<dc:identifier id="id">urn:ermreader:smoke</dc:identifier>'
         '<dc:title>Smoke Test</dc:title><dc:language>en</dc:language>'
+        '<meta property="dcterms:modified">2026-12-14T00:00:00Z</meta>'
         '</metadata><manifest><item id="nav" href="nav.xhtml" '
         'media-type="application/xhtml+xml" properties="nav"/>'
         '<item id="chapter" href="chapter.xhtml" '
