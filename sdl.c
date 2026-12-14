@@ -2207,7 +2207,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
 						SDL_GetError());
 					*failed_page = doc->page_cur;
-					return -1;
+					return -2; /* Fatal: the display cannot follow the requested rotation. */
 				}
 				display = DrawSurface();
 			}
@@ -3149,8 +3149,15 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			bool render_content = (flags & FLAG_RENDER) != 0;
 			bool render_overlay = render_content || (flags & FLAG_OVERLAY) != 0;
 			int failed_page = rtd->doc->page_cur;
-			if (Render( rtd, &failed_page, render_content, render_overlay ))
+			int render_result = Render(rtd, &failed_page, render_content, render_overlay);
+			if (render_result)
 			{
+				if (render_result == -2)
+				{
+					exit_status = ERMREADER_EXIT_RESIZE;
+					flags |= FLAG_QUIT;
+					continue;
+				}
 				if (!g_has_presented_frame && !g_rendered_content_this_frame)
 				{
 					if (rtd->side_by_side && rtd->doc->page_count > 1)
