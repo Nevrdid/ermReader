@@ -198,7 +198,7 @@ make ARCH=native MUPDF=mupdf/native LIBARCHIVE=libarchive/native SDL2_CONFIG="$P
 
 The script uses Python 3 to generate temporary PDF, CBZ, EPUB, TXT, and corrupt-document fixtures, then exercises headless page counting and PNG export without requiring a display. It checks documented exit codes, bounded export dimensions, and cleanup of failed-export temporary files. It removes its temporary fixtures and output on exit.
 
-If `qpdf` or `mutool` is installed, the suite also generates a password-protected PDF and verifies the password-required exit code. Without either utility that one check is reported as skipped. The unreadable-file permission check runs when the suite is launched as root with `setpriv` available; otherwise it is also reported as skipped.
+If `qpdf` or `mutool` is installed, the suite also generates a password-protected PDF and verifies the password-required exit code. Without either utility that one check is reported as skipped. The unreadable-file permission check runs directly for a non-root user. When run as root, it uses `setpriv` to drop privileges; if that is unavailable, the check is reported as skipped.
 
 The build embeds `git describe --tags --always --dirty` in the executable. When building from a source archive without Git metadata, the version is reported as `unknown`; override it with `make VERSION=...`.
 
