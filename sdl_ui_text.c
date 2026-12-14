@@ -33,7 +33,7 @@ static int g_pending_ui_text_capacity;
 
 
 
-static void SDLUI_QueueText(SDL_Surface *display, int x, int y, int max_width,
+void SDLUI_QueueText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
 {
 	SDL_Rect clip;
@@ -92,7 +92,7 @@ static void SDLUI_QueueText(SDL_Surface *display, int x, int y, int max_width,
 	}
 }
 
-static void SDLUI_QueueTextWithBackground(SDL_Surface *display, int x, int y,
+void SDLUI_QueueTextWithBackground(SDL_Surface *display, int x, int y,
 	int max_width, int line_height, int font_size, const char *text,
 	Uint8 r, Uint8 g, Uint8 b, int pad_left, int pad_right,
 	int y_offset, int box_height, Uint32 background_color)
@@ -112,7 +112,7 @@ static void SDLUI_QueueTextWithBackground(SDL_Surface *display, int x, int y,
 }
 
 /* TOC and Help share this glyph-measured row-highlight path. */
-static void SDLUI_QueueTextWithRowHighlight(SDL_Surface *display, int x, int y,
+void SDLUI_QueueTextWithRowHighlight(SDL_Surface *display, int x, int y,
 	int max_width, int line_height, int font_size, const char *text,
 	Uint8 r, Uint8 g, Uint8 b, int highlight_x, int highlight_width,
 	int highlight_height, Uint32 highlight_color)
@@ -171,7 +171,7 @@ static unsigned long long UIHashItems(const db_text_item *items, int count, int 
 	return hash;
 }
 
-static void SDLUI_FlushText(SDL_Surface *display, db_doc *doc)
+void SDLUI_FlushText(SDL_Surface *display, db_doc *doc)
 {
 	db_text_item *items = NULL;
 	unsigned char *rgba = NULL;
