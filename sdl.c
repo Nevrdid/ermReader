@@ -1756,20 +1756,23 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 
 static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int page_delta);
 
-/* Pan horizontally in logical page coordinates. Vertical D-pad input is
- * handled by continuous document scrolling; horizontal input only pans when
- * the page extends beyond the viewport. Dimensions include reader rotation. */
+/* Pan horizontally in logical page coordinates. Once the requested
+ * edge is already reached, move to the adjacent page while retaining the
+ * vertical position within the page. Rotation is handled by
+ * MapControllerButton; RTL only changes which document page is adjacent. */
 static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	ErmReader_Document *doc = rtd->doc;
-	double scale;
+	double scale, local_y;
 	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
+	int target_page, target_max_y, page_delta;
 
 	switch (button) {
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT: dx = -1; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: dx = 1; break;
 		default: return 0;
 	}
+	EnsureContinuousScrollPosition(rtd, display);
 	scale = LogicalPDFPageScale(rtd, display);
 	if (db_device_size(doc->doc, doc->page_cur, (float)scale, &page_w, &page_h))
 		return 0;
@@ -1780,8 +1783,37 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	else if (old_x > max_x) old_x = max_x;
 	doc->xoffset = old_x;
 
-	/* Vertical movement is continuous across the document. Horizontal
-	 * movement remains panning for pages wider than the viewport. */
+	/* An outward press at the reached edge turns the page. A press that
+	 * moves the viewport to the edge is still consumed by horizontal panning. */
+	if ((dx < 0 && old_x == 0) || (dx > 0 && old_x == max_x)) {
+		page_delta = rtd->right_to_left ? -dx : dx;
+		target_page = doc->page_cur + page_delta;
+		if (target_page < 0 || target_page >= doc->page_count
+			|| target_page >= g_continuous_page_count)
+			return 0;
+
+		local_y = g_continuous_scroll_y
+			- g_continuous_pages[doc->page_cur].document_y;
+		if (local_y < 0.0) local_y = 0.0;
+		scale = g_continuous_pages[target_page].scale;
+		if (db_device_size(doc->doc, target_page, (float)scale,
+			&page_w, &page_h))
+			return 0;
+		target_max_y = page_h > display->h ? page_h - display->h : 0;
+		if (local_y > target_max_y) local_y = target_max_y;
+
+		if (!ErmReader_GotoPage(doc, target_page, true))
+			return 0;
+		doc->xoffset = dx < 0
+			? (page_w > display->w ? page_w - display->w : 0) : 0;
+		doc->yoffset = (int)(local_y + 0.5);
+		g_continuous_scroll_y =
+			g_continuous_pages[target_page].document_y + local_y;
+		g_continuous_scroll_initialized = true;
+		SyncContinuousDocumentPosition(rtd, display);
+		return 1;
+	}
+
 	if (max_x == 0)
 		return 0;
 	step = (int)(display->w * rtd->step);
