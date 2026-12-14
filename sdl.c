@@ -2202,10 +2202,7 @@ static RState	OpenHelpPanel( unsigned short *flags )
 	g_toc_active = false;
 	ListNavStop();
 	g_help_active = true;
-	for (int i = 0; i < HELP_SECTION_COUNT; i++)
-		g_help_section_open[i] = false;
-	g_help_scroll = 0;
-	g_help_selected = 0;
+	SDLPanels_ResetHelp();
 	*flags |= FLAG_OVERLAY;
 	return HELP;
 }
@@ -2225,7 +2222,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		section = HelpSectionForLine(i);
 		if (section >= 0)
 			snprintf(text[count], sizeof(text[count]), "%s %s",
-				g_help_section_open[section] ? "-" : "+", line);
+				SDLPanels_HelpSectionOpen(section) ? "-" : "+", line);
 		else
 			snprintf(text[count], sizeof(text[count]), "%s", line);
 		rows[count].text = text[count];
@@ -2233,7 +2230,7 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		count++;
 	}
 	SDLPanels_RenderHelp(display, g_gui_font_size, rtd->help_panel_width,
-		rows, count, g_help_selected, g_help_scroll);
+		rows, count, SDLPanels_HelpSelection(), SDLPanels_HelpScroll());
 }
 
 
@@ -2248,16 +2245,16 @@ static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fl
 			ListNavStop(); *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_DPAD_UP:
 		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-			g_main_menu_selection = (g_main_menu_selection + 2) % 3;
+			SDLPanels_StepMainMenu(-1);
 			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
 		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-			g_main_menu_selection = (g_main_menu_selection + 1) % 3;
+			SDLPanels_StepMainMenu(1);
 			*flags |= FLAG_OVERLAY; break;
 		case SDL_CONTROLLER_BUTTON_A:
 			ListNavStop();
-			if (g_main_menu_selection == 0) { *flags |= FLAG_OVERLAY; return OPTIONS; }
-			if (g_main_menu_selection == 1) {
+			if (SDLPanels_MainMenuSelection() == 0) { *flags |= FLAG_OVERLAY; return OPTIONS; }
+			if (SDLPanels_MainMenuSelection() == 1) {
 				g_help_return_state = MAIN_MENU;
 				return OpenHelpPanel(flags);
 			}
@@ -2281,12 +2278,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
-		g_options_selection = (g_options_selection + 8) % 9;
+		SDLPanels_StepOptions(-1);
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
-		g_options_selection = (g_options_selection + 1) % 9;
+		SDLPanels_StepOptions(1);
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
@@ -2298,7 +2295,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 	else
 		return OPTIONS;
 
-	switch (g_options_selection)
+	switch (SDLPanels_OptionsSelection())
 	{
 		case 0:
 			rtd->night = !rtd->night;
@@ -2356,9 +2353,9 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (g_options_selection == 5)
+	if (SDLPanels_OptionsSelection() == 5)
 		ErmReader_SaveDocumentState(doc);
-	if (g_options_selection <= 5)
+	if (SDLPanels_OptionsSelection() <= 5)
 		*flags |= FLAG_RENDER;
 	else
 		*flags |= FLAG_OVERLAY;
@@ -2368,7 +2365,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	int dir;
-	int source_line = HelpLineAtVisibleIndex(g_help_selected);
+	int source_line = HelpLineAtVisibleIndex(SDLPanels_HelpSelection());
 	int section = source_line >= 0 ? HelpSectionForLine(source_line) : -1;
 	switch (button)
 	{
@@ -2397,18 +2394,18 @@ static RState HelpInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 					|| button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
 			{
 				bool open = button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
-				if (g_help_section_open[section] != open)
+				if (SDLPanels_HelpSectionOpen(section) != open)
 				{
-					g_help_section_open[section] = open;
+					SDLPanels_SetHelpSectionOpen(section, open);
 					if (!open)
 					{
 						int i;
-						for (i = 0; i < g_help_selected; i++)
+						for (i = 0; i < SDLPanels_HelpSelection(); i++)
 							if (HelpSectionForLine(HelpLineAtVisibleIndex(i)) == section)
-								g_help_selected = i;
+								SDLPanels_SetHelpSelection(i);
 					}
-					if (g_help_scroll > HelpMaxScrollForHeight(DrawSurface()->h))
-						g_help_scroll = HelpMaxScrollForHeight(DrawSurface()->h);
+					if (SDLPanels_HelpScroll() > HelpMaxScrollForHeight(DrawSurface()->h))
+						SDLPanels_SetHelpScroll(HelpMaxScrollForHeight(DrawSurface()->h));
 					*flags |= FLAG_OVERLAY;
 				}
 			}
@@ -2493,7 +2490,7 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 		}
 		case SDL_CONTROLLER_BUTTON_START:
 			StopHeldZoom();
-			g_main_menu_selection = 0;
+			SDLPanels_ResetMainMenu();
 			*flags |= FLAG_RENDER;
 			return MAIN_MENU;
 		default:
@@ -2790,12 +2787,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 			else if (g_state == MAIN_MENU)
 			{
-				g_main_menu_selection = (g_main_menu_selection + (g_list_nav_dir > 0 ? 1 : 2)) % 3;
+				SDLPanels_StepMainMenu(g_list_nav_dir);
 				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == OPTIONS)
 			{
-				g_options_selection = (g_options_selection + (g_list_nav_dir > 0 ? 1 : 9)) % 10;
+				SDLPanels_StepOptions(g_list_nav_dir);
 				flags |= FLAG_OVERLAY;
 			}
 			g_list_nav_next = SDL_GetTicks() + LIST_NAV_RATE_MS;
@@ -2922,7 +2919,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						{
 							ListNavStop();
 							StopHeldZoom();
-							g_main_menu_selection = 0;
+							SDLPanels_ResetMainMenu();
 							g_state = MAIN_MENU;
 							flags |= FLAG_OVERLAY;
 						}
