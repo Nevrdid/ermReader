@@ -1863,36 +1863,30 @@ static void RenderHorizontalEdgeMarkers(SDL_Surface *display, ErmReader_RTD *rtd
 {
 	int mask = HorizontalEdgeMarkerMask(rtd, display);
 	int y = display->h / 2;
-	int marker_h = GuiScale(48), marker_w = GuiScale(3);
-	int tick_w = GuiScale(8), tick_h = GuiScale(2);
+	int marker_h = GuiScale(96), marker_w = GuiScale(12);
 	Uint32 color = SDL_MapRGBA(display->format,
 		rtd->night ? 0xE8 : 0x28,
 		rtd->night ? 0xE8 : 0x28,
-		rtd->night ? 0xE8 : 0x28, 190);
+		rtd->night ? 0xE8 : 0x28, 128);
 	int x, top;
 
 	if (!mask)
 		return;
-	if (marker_h > display->h / 3) marker_h = display->h / 3;
+	if (marker_h > display->h / 2) marker_h = display->h / 2;
 	if (marker_h < 12) marker_h = display->h < 12 ? display->h : 12;
+	if (marker_w > display->w / 16) marker_w = display->w / 16;
 	if (marker_w < 1) marker_w = 1;
-	if (tick_w < 3) tick_w = 3;
-	if (tick_h < 1) tick_h = 1;
 	top = y - marker_h / 2;
 
 	if (mask & 1)
 	{
 		x = 2;
 		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
-		SDL_FillRect(display, &(SDL_Rect){x, y - tick_h / 2,
-			tick_w, tick_h}, color);
 	}
 	if (mask & 2)
 	{
 		x = display->w - marker_w - 2;
 		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
-		SDL_FillRect(display, &(SDL_Rect){display->w - tick_w, y - tick_h / 2,
-			tick_w, tick_h}, color);
 	}
 }
 
