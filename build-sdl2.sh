@@ -122,7 +122,10 @@ if [ "$CLEAN" = 1 ]; then
  make distclean >/dev/null 2>&1 || true
 fi
 
-CONFIGURE_ARGS="--prefix=$SDL2_PREFIX --disable-rpath --enable-shared --disable-static"
+# ermReader does not use SDL audio. Disable the whole audio subsystem for
+# every target so host development builds do not probe optional audio APIs
+# (for example PipeWire) or acquire unnecessary audio dependencies.
+CONFIGURE_ARGS="--prefix=$SDL2_PREFIX --disable-rpath --enable-shared --disable-static --disable-audio"
 if [ "$HOST" != "$BUILD" ]; then
  CONFIGURE_ARGS="$CONFIGURE_ARGS --build=$BUILD --host=$HOST"
 fi
@@ -135,11 +138,10 @@ case "$ARCH" in
    --enable-video-kmsdrm --disable-kmsdrm-shared \
    --enable-video-opengles --enable-video-opengles2 --disable-video-opengles1 --disable-video-opengl \
    --disable-video-dummy --disable-video-offscreen --disable-video-x11 --disable-video-wayland --disable-video-directfb \
-   --disable-video-vulkan --disable-pulseaudio --disable-pipewire \
-   --disable-alsa --disable-oss --disable-jack --disable-sndio --disable-audio"
+   --disable-video-vulkan"
   ;;
  native)
-  # Retain the host's available desktop drivers for native development builds.
+  # Retain the host's available desktop video drivers for native development builds.
   ;;
 esac
 

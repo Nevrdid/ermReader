@@ -1213,6 +1213,14 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	sy = (float)max_h / (d->bounds.y1 - d->bounds.y0);
 	scale = sx < sy ? sx : sy;
 	ctm = make_ctm(d, scale, &W, &H);
+	/* Floating-point rounding can make an exact limiting dimension land
+	 * just above the requested bound, which ceilf() then rounds up by a
+	 * pixel. Step the scale down until the integer pixmap fits. */
+	while (W > max_w || H > max_h)
+	{
+		scale = nextafterf(scale, 0.0f);
+		ctm = make_ctm(d, scale, &W, &H);
+	}
 	fz_var(pix);
 	fz_var(dev);
 	fz_var(ok);

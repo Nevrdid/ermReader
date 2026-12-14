@@ -90,7 +90,7 @@ This is the active workstream until the production-readiness pass is complete.
 - Audit optional MuPDF build features against the formats and embedded resources ermReader actually supports; disable unused features only after confirming EPUB/PDF content does not depend on them.
 - Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.
 - For each release, identify the exact MuPDF source commit and all local patches used to build the distributed binaries; verify that the corresponding source is made available under the applicable AGPL terms.
-- Add a native-build `tests/smoke.sh` with generated PDF, CBZ, EPUB, TXT, corrupt-document, and password-protected-PDF fixtures. Exercise `-page-count`, `-export`, output validation, and documented exit codes in CI and release checks.
+- Wire the native `tests/smoke.sh` harness into CI and release checks. It generates PDF, CBZ, EPUB, TXT, corrupt-document, and (when qpdf or mutool is available) password-protected fixtures; exercises `-page-count`, `-export`, output validation, and documented exit codes.
 
 ## Global review follow-ups
 
