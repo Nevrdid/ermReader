@@ -174,36 +174,9 @@ static int GuiScale(int value)
  * The footer hints are ASCII; use proportional weights rather than a
  * screen-width breakpoint so the font changes only when the actual label
  * needs more room. */
-static int EstimateUITextWidth(const char *text, int font_size)
-{
-	const unsigned char *p = (const unsigned char *)text;
-	int width = 0;
 
-	for (; p && *p; p++)
-	{
-		int units = 55;
-		if (*p == ' ') units = 28;
-		else if (strchr("ilI.,:;!'|", *p)) units = 25;
-		else if (strchr("mwMW@%&", *p)) units = 85;
-		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p)) units = 65;
-		width += (font_size * units + 99) / 100;
-	}
-	return width;
-}
 
-static int FitUITextFontSize(const char *text, int available_width,
-	int preferred_size, int minimum_size)
-{
-	int estimated_width, fitted_size;
-	if (!text || available_width <= 0 || preferred_size <= 0)
-		return preferred_size;
-	estimated_width = EstimateUITextWidth(text, preferred_size);
-	if (estimated_width <= available_width)
-		return preferred_size;
-	fitted_size = preferred_size * available_width / estimated_width;
-	if (fitted_size < minimum_size) fitted_size = minimum_size;
-	return fitted_size;
-}
+
 
 
 static bool	g_has_presented_frame = false;
@@ -324,8 +297,6 @@ void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 colo
 static RState	OpenHelpPanel( unsigned short *flags );
 static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
-static void RenderMainMenu(SDL_Surface *display);
-static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd);
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 
