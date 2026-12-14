@@ -21,7 +21,6 @@
  * the AGPL-3.0-only application. Original Green attribution is retained.
  */
 
-#include <unistd.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <math.h>
@@ -34,7 +33,7 @@
 #endif
 
 
-const char	*help_text =
+static const char *help_text =
 "Usage:\n"
 "    ermReader [<options>] <document file>\n"
 "\n"
@@ -71,19 +70,19 @@ const char	*help_text =
 "Use the README for build and usage documentation.\n";
 
 
-void	PrintHelp()
+static void PrintHelp(void)
 {
 	puts( help_text );
 	return;
 }
 
-void	PrintVersion()
+static void PrintVersion(void)
 {
 	printf( "ermReader - the document reader\nversion: %s\nlicense: GNU AGPL-3.0-only\n", ERMREADER_VERSION );
 	return;
 }
 
-double	ReadFraction( char *str )
+static double ReadFraction(const char *str)
 {
 	double	numerator, denominator, result;
 	char	*end;
@@ -107,8 +106,6 @@ double	ReadFraction( char *str )
 	result = numerator / denominator;
 	return isfinite( result ) ? result : 0;
 }
-
-static void PrintFonts(void) { db_print_fonts(); }
 
 static int OpenExitCode( db_open_result result )
 {
@@ -204,6 +201,8 @@ static int ExportImage( const char *document, const char *out, int page, int max
 	fprintf( stderr, "ermReader: %s\n", log_message );
 	return rc;
 }
+
+enum { CLI_PARSE_CONTINUE = -1 };
 
 typedef struct {
     bool page_count_only;
@@ -425,11 +424,12 @@ static int ParseCommandLine(int argc, char *argv[],
         }
     }
 
-    return -1; /* Parsing completed; startup should continue. */
+    return CLI_PARSE_CONTINUE; /* Parsing completed; startup should continue. */
 }
 
-static int ConfigureFontOptions(const StartupOptions *options)
+static int ConfigureFontOptions(const StartupOptions *options, bool *finished)
 {
+    *finished = false;
     if (!options->list_fonts && !options->reading_font)
         return 0;
 
@@ -446,8 +446,9 @@ static int ConfigureFontOptions(const StartupOptions *options)
             fprintf(stderr, "ermReader: cannot scan the font directory.\n");
             return ERMREADER_EXIT_USAGE;
         }
-        PrintFonts();
-        return 1; /* Font listing completed successfully. */
+        db_print_fonts();
+        *finished = true;
+        return 0;
     }
 
     return 0;
@@ -491,6 +492,7 @@ int main(int argc, char *argv[])
     ErmReader_RTD rtd;
     StartupOptions options;
     int result;
+    bool font_listing_finished;
 
     InitializeReaderDefaults(&rtd);
     InitializeStartupOptions(&options);
@@ -500,12 +502,14 @@ int main(int argc, char *argv[])
         ErmReader_LoadSettings(&rtd);
 
     result = ParseCommandLine(argc, argv, &rtd, &options);
-    if (result != -1)
+    if (result != CLI_PARSE_CONTINUE)
         return result;
 
-    result = ConfigureFontOptions(&options);
-    if (result != 0)
-        return result == 1 ? 0 : result;
+    result = ConfigureFontOptions(&options, &font_listing_finished);
+    if (result)
+        return result;
+    if (font_listing_finished)
+        return 0;
 
     result = FindDocumentArgument(argc, argv, &options.document_file);
     if (result)
