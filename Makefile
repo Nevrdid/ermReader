@@ -81,4 +81,7 @@ install: ermReader
 clean:
 	rm -f ermReader $(OBJS) $(DEPFILES)
 
-.PHONY: all install clean
+smoke: ermReader
+	sh tests/smoke.sh ./ermReader
+
+.PHONY: all install clean smoke
