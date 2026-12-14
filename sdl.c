@@ -3306,6 +3306,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			else
 				doc->fit_method = doc->fit_method == WIDTH ? PAGE
 					: doc->fit_method == PAGE ? HEIGHT : WIDTH;
+			rtd->fit_method = doc->fit_method;
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
 			break;
@@ -3435,6 +3436,8 @@ static RState NormalInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flag
 		case SDL_CONTROLLER_BUTTON_A:
 			doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
 				: doc->fit_method == HEIGHT ? PAGE : WIDTH;
+			rtd->fit_method = doc->fit_method;
+			ErmReader_SaveSettings(rtd);
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
 			ShowActionMessage(doc->fit_method == WIDTH ? "Fit: width"

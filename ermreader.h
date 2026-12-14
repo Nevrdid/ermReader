@@ -75,10 +75,9 @@ typedef struct {
 	/* Reflowable book typography, in MuPDF points. */
 	int reading_font_size;
 	char reading_font[128];
-	/* Explicit command-line startup overrides; applied after restoring document state. */
+	/* Explicit command-line startup rotation override. */
 	int startup_rotation;
 	bool startup_rotation_set;
-	bool fit_method_set;
 	int display_rotation;
 } ErmReader_RTD;
 

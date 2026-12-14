@@ -2,6 +2,8 @@
 
 This file describes work that is still ahead. Completed features and implementation history do not belong here; user-facing behaviour and build instructions belong in the [README](README.md). Outstanding verification is tracked separately in [PENDING_TESTS.md](PENDING_TESTS.md). Keep useful implementation notes and design constraints here while a task remains unfinished. Remove roadmap items when they are completed or no longer planned.
 
+**Current priority: production readiness.** The reader is approaching feature completion, so active development is now focused on cleaning and reviewing the existing codebase, removing avoidable costs and failure risks, and tightening build, release, and licensing practices. The goal is to make ermReader production-ready as soon as practical. New reader features are secondary unless they are needed to fix a production blocker; defer speculative enhancements until this pass is complete.
+
 ## Phase 1 — Build-system reliability
 
 - Verify the ARMHF build and runtime on a suitable target.
@@ -31,7 +33,6 @@ This file describes work that is still ahead. Completed features and implementat
 - Adaptive spread pairing is based on the original consecutive page slots (1–2, 3–4, etc.); do not shift pages across slots to find a better match. For horizontal spreads compare rendered heights. A small tolerance (currently intended to be at most 2 logical pixels at unzoomed fit scale) avoids rejecting pairs due to rounding. Zoom must not change which pages are paired.
 - If a fixed pair is incompatible on its stacking axis, treat both pages as separate navigation stops and fit each as one slot of the virtual spread so its apparent scale remains consistent with dual-page reading. Compatible pairs may differ on the non-stacking axis; the full spread remains scrollable, even if the partner initially extends beyond the viewport.
 - Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and L1/R1 page-turn positioning.
-- In single-page mode, horizontal D-pad input pans oversized pages, then turns to the adjacent page at the reached edge. In dual-page mode, pan the spread first, then turn to the adjacent spread at its reached edge; incompatible fixed-layout pairs remain separate navigation stops. Show a subtle outline around visible page boundaries so all four edges are clear. Preserve the vertical position within the current page/spread across D-pad turns, clamping it for shorter destinations; enter from the opposite horizontal edge. L1/R1 continue to enter at the top.
 
 ### Rendering invalidation and overlay work
 
@@ -54,8 +55,8 @@ This file describes work that is still ahead. Completed features and implementat
 ### Scrolling and page geometry
 
 - Validate the continuous vertical-scrolling implementation across single-page and side-by-side dual-page layouts. Preserve horizontal panning for oversized pages/spreads; consider continuous horizontal scrolling separately after the vertical model is proven on-device. Coordinate shoulder/page navigation with the continuous viewport so transitions preserve a sensible reading position.
-- Add automatic page/content crop using MuPDF's `fz_new_bbox_device` during backend page setup. Feed the cropped bounds into the same geometry used by fitting, scrolling, and spread calculations.
-- Use a stable crop strategy per document (for example, a union of bounds sampled across pages) rather than independently changing the crop on every page; per-page crop changes can make the layout jump while navigating.
+
+**Deferred enhancement — automatic page/content crop:** Revisit after the production-readiness pass. Any implementation must use MuPDF's `fz_new_bbox_device`, feed cropped bounds into the same geometry used for fitting, scrolling, and spread calculations, and use a stable per-document strategy (for example, a union of bounds sampled across pages) rather than independently changing crop per page and making layout jump.
 
 ### Lightweight mode for memory-constrained devices
 
@@ -67,15 +68,29 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Reading tools and presentation
 
-- Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.24 APIs before committing to a backend-specific implementation.
+- Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.28.7 APIs before committing to a backend-specific implementation.
 
 
-## Phase 6 — Maintenance and code quality
+## Phase 6 — Production readiness and maintenance
 
+This is the active workstream until the production-readiness pass is complete.
+
+### Codebase cleanup and reliability
+
+- Review the existing C code for dead code, stale compatibility paths, duplicated logic, unclear ownership, inconsistent naming, and misleading comments; make small, behaviour-preserving changes and avoid broad refactors without a concrete benefit.
+- Review allocations, copies, repeated work, rendering/navigation hot paths, and resource lifetimes for practical performance or memory improvements. Measure before changing behaviour or defaults.
 - Revisit module boundaries after the controller-input/navigation interfaces stabilise.
-- Consolidate controller help and derive help text from the actual bindings where practical, so displayed controls cannot drift from runtime mappings.
+- Consolidate controller help and derive help text from actual bindings where practical, so displayed controls cannot drift from runtime mappings.
 - Remove avoidable duplication and clarify responsibilities within `sdl.c`; consider separating input, TOC, text, and rendering code once interfaces are stable.
-- Keep licensing and third-party notices accurate as dependencies and features change.
+- Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.
+
+### Build, release, and dependency hygiene
+
+- Add generated Makefile header dependencies with `-MMD -MP`, include the generated dependency files, and remove them in `clean`.
+- Audit optional MuPDF build features against the formats and embedded resources ermReader actually supports; disable unused features only after confirming EPUB/PDF content does not depend on them.
+- Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.
+- For each release, identify the exact MuPDF source commit and all local patches used to build the distributed binaries; verify that the corresponding source is made available under the applicable AGPL terms.
+- Add a native-build `tests/smoke.sh` with generated PDF, CBZ, EPUB, TXT, corrupt-document, and password-protected-PDF fixtures. Exercise `-page-count`, `-export`, output validation, and documented exit codes in CI and release checks.
 
 ## Global review follow-ups
 
@@ -87,17 +102,3 @@ This file describes work that is still ahead. Completed features and implementat
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
 
-### Build, release, and dependency tracking
-
-- Add generated Makefile header dependencies with `-MMD -MP`, include the generated dependency files, and remove them in `clean`.
-- Disable `FZ_ENABLE_SVG` in the MuPDF build unless SVG becomes an intentionally supported input format.
-- Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.
-- For each release, identify the exact MuPDF source commit and all local patches used to build the distributed binaries; verify that the corresponding source is made available under the applicable AGPL terms.
-
-### Documentation and behaviour verification
-
-- Add a native-build `tests/smoke.sh` with generated PDF, CBZ, EPUB, TXT, corrupt-document, and password-protected-PDF fixtures. Exercise `-page-count`, `-export`, output validation, and documented exit codes in CI and release checks.
-
-### Backend and UI hardening
-
-- Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.

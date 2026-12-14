@@ -339,10 +339,10 @@ static bool LoadDocumentState(ErmReader_Document *doc)
     return true;
 }
 
-/* Write through a private temporary file, sync its contents, then atomically
- * replace the destination. Syncing the parent directory makes the rename
- * durable across a sudden power loss on filesystems that support it. */
-static void AtomicWriteText( const char *path, const char *content )
+/* Replace a text file atomically through a private temporary file. Periodic
+ * state writes omit fsync to avoid blocking on slow storage; lifecycle writes
+ * sync both file contents and the parent directory for power-loss durability. */
+static void AtomicWriteText( const char *path, const char *content, bool durable )
 {
 	char temporary[PATH_MAX + 128], directory[PATH_MAX + 64], *slash;
 	int fd, dirfd;
@@ -364,7 +364,7 @@ static void AtomicWriteText( const char *path, const char *content )
 	}
 	length = strlen( content );
 	if (fwrite( content, 1, length, file ) != length
-		|| fflush( file ) || fsync( fileno( file )))
+		|| fflush( file ) || (durable && fsync( fileno( file ))))
 	{
 		fclose( file );
 		unlink( temporary );
@@ -380,6 +380,9 @@ static void AtomicWriteText( const char *path, const char *content )
 		unlink( temporary );
 		return;
 	}
+
+	if (!durable)
+		return;
 
 	if (snprintf( directory, sizeof( directory ), "%s", path ) >= (int)sizeof( directory ))
 		return;
@@ -402,7 +405,7 @@ static void AtomicWriteText( const char *path, const char *content )
 	}
 }
 
-static void SaveDocumentState(ErmReader_Document *doc)
+static void SaveDocumentState(ErmReader_Document *doc, bool durable)
 {
     char path[PATH_MAX + 64], content[9000];
     double scale;
@@ -417,12 +420,12 @@ static void SaveDocumentState(ErmReader_Document *doc)
         ((doc->rotation % 4) + 4) % 4,
         doc->fit_method >= NATURAL && doc->fit_method <= PAGE ? (int)doc->fit_method : WIDTH) >= (int)sizeof(content))
         return;
-    AtomicWriteText(path, content);
+    AtomicWriteText(path, content, durable);
 }
 
 void ErmReader_SaveDocumentState( ErmReader_Document *doc )
 {
-	SaveDocumentState( doc );
+	SaveDocumentState( doc, false );
 }
 
 static void	RestoreLastPage( ErmReader_Document *doc )
@@ -547,9 +550,8 @@ db_open_result ErmReader_Open( ErmReader_RTD *rtd, const char *filename, char *m
 	doc->fit_method = rtd->fit_method;
 	doc->finescale = 1;
 	RestoreLastPage( doc );
-	/* Explicit command-line fit and rotation take precedence over saved state. */
-	if (rtd->fit_method_set)
-		doc->fit_method = rtd->fit_method;
+	/* Fit mode is a global preference; ignore the legacy per-document value. */
+	doc->fit_method = rtd->fit_method;
 	if (rtd->startup_rotation_set) {
 		doc->rotation = ((rtd->startup_rotation % 4) + 4) % 4;
 		doc->xoffset = 0;
@@ -566,7 +568,7 @@ void	ErmReader_Close( ErmReader_RTD *rtd )
 	if (!rtd || !rtd->doc)
 		return;
 	doc = rtd->doc;
-	SaveDocumentState( doc );
+	SaveDocumentState( doc, true );
 	db_close( doc->doc );
 	free( doc->uri );
 	free( doc );
@@ -578,7 +580,7 @@ void	ErmReader_SaveAllLastPages( ErmReader_RTD *rtd )
 	if (!rtd)
 		return;
 	if (rtd->doc)
-		SaveDocumentState( rtd->doc );
+		SaveDocumentState( rtd->doc, true );
 	
 	ErmReader_SaveSettings( rtd );
 	return;
@@ -623,6 +625,26 @@ static bool ParseIntegerSetting(const char *line, const char *key, int *value)
 		return false;
 	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
 	*value = (int)parsed;
+	return true;
+}
+
+static bool ParseFitMethodSetting(const char *line, ErmReader_FitMethod *value)
+{
+	const char *key = "fit_method=";
+	size_t n = strlen(key);
+	char *end;
+	long parsed;
+
+	if (strncmp(line, key, n))
+		return false;
+	errno = 0;
+	parsed = strtol(line + n, &end, 10);
+	if (end == line + n || errno || parsed < NATURAL || parsed > PAGE
+		|| (*end != '\n' && *end != '\r' && *end != 0))
+		return false;
+	if (*end == '\r' && end[1] != '\n' && end[1] != 0)
+		return false;
+	*value = (ErmReader_FitMethod)parsed;
 	return true;
 }
 
@@ -709,6 +731,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 	while (fgets( line, sizeof( line ), file ))
 	{
 		(void)ParseBooleanSetting( line, "night=", &rtd->night );
+		(void)ParseFitMethodSetting(line, &rtd->fit_method);
 		(void)ParseBooleanSetting( line, "right_to_left=", &rtd->right_to_left );
 		(void)ParseBooleanSetting( line, "side_by_side=", &side_by_side );
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
@@ -737,8 +760,8 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 	
 	{
 		int written = snprintf(content, sizeof(content),
-			"night=%d\nright_to_left=%d\nside_by_side=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
-			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
+			"night=%d\nfit_method=%d\nright_to_left=%d\nside_by_side=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
+			rtd->night ? 1 : 0, (int)rtd->fit_method, rtd->right_to_left ? 1 : 0,
 			rtd->side_by_side ? 1 : 0,
 			rtd->cover_page_offset ? 1 : 0,
 			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0,
@@ -748,7 +771,7 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 		if (written < 0 || (size_t)written >= sizeof(content))
 			return;
 	}
-	AtomicWriteText(path, content);
+	AtomicWriteText(path, content, true);
 	return;
 }
 
