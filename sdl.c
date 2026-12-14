@@ -66,6 +66,7 @@ typedef enum
 static RState	g_state = NORMAL;
 static RState g_help_return_state = NORMAL;
 static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
+static void FreeContinuousRasterCache(void);
 
 typedef struct TOCNode
 {
@@ -368,6 +369,11 @@ static int	CreateFramebuffer( int w, int h )
 {
 	SDL_Surface *fb = NULL, *overlay_fb = NULL;
 	SDL_Texture *texture = NULL, *overlay_texture = NULL;
+
+	/* A resized viewport may no longer fit the old strip ring. Release it
+	 * before allocating replacement framebuffers on memory-constrained devices. */
+	if (g_fb && (g_fb->w != w || g_fb->h != h))
+		FreeContinuousRasterCache();
 
 	fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
 	if (!fb)
