@@ -58,12 +58,14 @@ int main(void)
                 face[rotation][(i ^ 1)]);
             check("Xbox face rotation disabled", map(physical_faces[i], rotation, 1, 0, 0),
                 physical_faces[i ^ 1]);
-            check("Plain D-pad follows document rotation", map(physical_dpad[i], rotation, 0, 0, 0),
-                dpad[rotation][i]);
-            check("Hotkey D-pad uses disabled face rotation", map(physical_dpad[i], rotation, 0, 0, 1),
-                physical_dpad[i]);
-            check("Hotkey D-pad uses enabled face rotation", map(physical_dpad[i], rotation, 0, 1, 1),
-                dpad[rotation][i]);
+            for (layout = 0; layout < 2; layout++)
+                for (rotate = 0; rotate < 2; rotate++)
+                    for (hotkey = 0; hotkey < 2; hotkey++) {
+                        int dpad_rotation = hotkey ? (rotate ? rotation : 0) : rotation;
+                        check("D-pad rotation and layout combination",
+                            map(physical_dpad[i], rotation, layout, rotate, hotkey),
+                            dpad[dpad_rotation][i]);
+                    }
         }
         for (layout = 0; layout < 2; layout++)
             for (rotate = 0; rotate < 2; rotate++)
