@@ -55,8 +55,7 @@ This file describes work that is still ahead. Completed features and implementat
 ### Scrolling and page geometry
 
 - Validate the continuous vertical-scrolling implementation across single-page and side-by-side dual-page layouts. Preserve horizontal panning for oversized pages/spreads; consider continuous horizontal scrolling separately after the vertical model is proven on-device. Coordinate shoulder/page navigation with the continuous viewport so transitions preserve a sensible reading position.
-- Add automatic page/content crop using MuPDF's `fz_new_bbox_device` during backend page setup. Feed the cropped bounds into the same geometry used by fitting, scrolling, and spread calculations.
-- Use a stable crop strategy per document (for example, a union of bounds sampled across pages) rather than independently changing the crop on every page; per-page crop changes can make the layout jump while navigating.
+**Deferred enhancement — automatic page/content crop:** Revisit after the production-readiness pass. Any implementation must use MuPDF's `fz_new_bbox_device`, feed cropped bounds into the same geometry used for fitting, scrolling, and spread calculations, and use a stable per-document strategy (for example, a union of bounds sampled across pages) rather than independently changing crop per page and making layout jump.
 
 ### Lightweight mode for memory-constrained devices
 
