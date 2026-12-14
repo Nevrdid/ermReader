@@ -554,7 +554,7 @@ static void PanelFooterPixels(SDL_Surface *display, int gui_font_size,
 	int x, int y, int width, const char *text)
 {
 	int font = PanelFitFont(text, (width * 3) / 4,
-		PanelScale(14, gui_font_size), 8);
+				(PanelScale(14, gui_font_size) * 3 + 2) / 4, 8);
 
 	SDLUI_QueueText(display, x, (y * 3 + 2) / 4, width,
 		(PanelScale(20, gui_font_size) * 3 + 2) / 4,
