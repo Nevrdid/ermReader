@@ -1,4 +1,4 @@
-/* Centered main-menu and options-panel rendering. */
+/* SDL panel rendering and panel-owned presentation state. */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@
 static int PanelScale(int value, int gui_font_size)
 {
  int size = gui_font_size > 0 ? gui_font_size : 21;
- return (value * size + 10) / 21;
+	return (value * size + 10) / 21;
 }
 
 static void PanelDrawUtf8Pixels(SDL_Surface *display, int gui_font_size, int x, int y, int max_w, int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
@@ -554,7 +554,7 @@ static void PanelFooterPixels(SDL_Surface *display, int gui_font_size,
 	int x, int y, int width, const char *text)
 {
 	int font = PanelFitFont(text, (width * 3) / 4,
-				(PanelScale(14, gui_font_size) * 3 + 2) / 4, 8);
+		(PanelScale(14, gui_font_size) * 3 + 2) / 4, 8);
 
 	SDLUI_QueueText(display, x, (y * 3 + 2) / 4, width,
 		(PanelScale(20, gui_font_size) * 3 + 2) / 4,
