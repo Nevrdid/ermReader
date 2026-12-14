@@ -159,32 +159,32 @@ expect_status() {
 
 # Keep argument forwarding POSIX-compliant.
 reader_status() {
-    expected=$1
-    label=$2
+    r_status=$1
+    r_label=$2
     shift 2
-    expect_status "$expected" "$label" "$BIN" "$@"
+    expect_status "$r_status" "$r_label" "$BIN" "$@"
 }
 
 check_count() {
-    file=$1
-    label=$2
-    expected=${3:-}
-    reader_status 0 "$label page count" -page-count "$file"
-    count=$(cat "$OUT")
-    case "$count" in
-        ''|*[!0-9]*) fail "$label returned a non-integer page count: '$count'" ;;
+    c_file=$1
+    c_label=$2
+    c_expected=${3:-}
+    reader_status 0 "$c_label page count" -page-count "$c_file"
+    c_count=$(cat "$OUT")
+    case "$c_count" in
+        ''|*[!0-9]*) fail "$c_label returned a non-integer page count: '$c_count'" ;;
     esac
-    [ "$count" -gt 0 ] || fail "$label returned zero pages"
-    if [ -n "$expected" ] && [ "$count" -ne "$expected" ]; then
-        fail "$label returned $count pages; expected $expected"
+    [ "$c_count" -gt 0 ] || fail "$c_label returned zero pages"
+    if [ -n "$c_expected" ] && [ "$c_count" -ne "$c_expected" ]; then
+        fail "$c_label returned $c_count pages; expected $c_expected"
     fi
 }
 
 check_png() {
-    file=$1
-    label=$2
-    [ -s "$file" ] || fail "$label did not create a non-empty PNG"
-    python3 - "$file" <<'PYPNG' || fail "$label produced an invalid PNG"
+    p_file=$1
+    p_label=$2
+    [ -s "$p_file" ] || fail "$p_label did not create a non-empty PNG"
+    python3 - "$p_file" <<'PYPNG' || fail "$p_label produced an invalid PNG"
 import struct
 import sys
 with open(sys.argv[1], "rb") as stream:
@@ -196,7 +196,7 @@ if width < 1 or height < 1:
     raise SystemExit(1)
 PYPNG
     PASS=$((PASS + 1))
-    echo "PASS: $label PNG output"
+    echo "PASS: $p_label PNG output"
 }
 
 PDF="$FIXTURES/sample.pdf"
