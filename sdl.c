@@ -357,7 +357,6 @@ static void	DestroyFramebuffer( void )
 	g_overlay_visible = false;
 }
 
-
 /* (Re)create the framebuffer and its textures; 0 on success.
  * Keep the current set alive until every replacement resource is ready. */
 
