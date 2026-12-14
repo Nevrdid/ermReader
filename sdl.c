@@ -3806,8 +3806,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_QUIT: flags |= FLAG_QUIT; break;
 				case SDL_CONTROLLERBUTTONDOWN:
 				{
-					Uint8 physical_button = event.cbutton.button;
-					Uint8 button = MapControllerButton(rtd, physical_button);
+					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
 					if (button == READER_HOTKEY_BUTTON)
 					{
 						ListNavStop();
@@ -3880,10 +3879,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == OPTIONS) g_state = OptionsInput(rtd, button, &flags);
 						break;
 					}
-					if ((physical_button == SDL_CONTROLLER_BUTTON_X || physical_button == SDL_CONTROLLER_BUTTON_Y)
+					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
 						&& g_state == NORMAL)
 					{
-						g_zoom_button = physical_button;
+						g_zoom_button = button;
 						g_zoom_repeated = false;
 						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
 					}
@@ -3908,10 +3907,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					break;
 				}
-					case SDL_CONTROLLERBUTTONUP:
+						case SDL_CONTROLLERBUTTONUP:
 				{
-					Uint8 physical_button = event.cbutton.button;
-					Uint8 button = MapControllerButton(rtd, physical_button);
+					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
 					if (button == READER_HOTKEY_BUTTON)
 					{
 						g_hotkey_button_held = false;
@@ -3923,11 +3921,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
-					else if ((physical_button == SDL_CONTROLLER_BUTTON_X || physical_button == SDL_CONTROLLER_BUTTON_Y)
-						&& physical_button == g_zoom_button)
+					else if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+						&& button == g_zoom_button)
 					{
 						if (!g_zoom_repeated && g_state == NORMAL
-							&& ApplyHeldZoom(rtd, display, physical_button))
+							&& ApplyHeldZoom(rtd, display, button))
 							flags |= FLAG_RENDER;
 						StopHeldZoom();
 					}
