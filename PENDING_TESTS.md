@@ -73,7 +73,11 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Use a document with a broken or invalid middle page; verify continuous geometry still builds, the failed page shows its placeholder, and scrolling can continue to later pages.
-- [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
+- [ ] Verify the strip cache reuses previously rendered rows during small forward and backward scrolls, renders only newly exposed strips, and correctly handles jumps larger than the cache window.
+- [ ] Verify strip-cache invalidation after horizontal panning, zoom/fit changes, rotation, viewport resize, RTL/layout changes, cover offset, and night-mode toggles; no stale pixels may remain.
+- [ ] Verify strip boundaries do not introduce seams, gaps, duplicated rows, or page-warning clipping across page and spread boundaries; repeat with incompatible pairs and a broken middle page.
+- [ ] Confirm the strip cache stays within its 4 MiB allocation budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
+- [ ] Test scrolling on the TrimUI Smart Pro / Brick; compare redraw stutter and memory use with the uncached renderer.
 
 ## Phase 4 — Rendering and performance
 
