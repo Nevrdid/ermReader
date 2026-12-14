@@ -45,7 +45,6 @@
 #endif
 #include "ermreader.h"
 #include "controller_mapping.h"
-#include "sdl_text.h"
 
 #ifndef ERMREADER_VERSION
 #define ERMREADER_VERSION "unknown"
@@ -167,6 +166,42 @@ static int GuiScale(int value)
 	int size = g_gui_font_size > 0 ? g_gui_font_size : 21;
 	return (value * size + 10) / 21;
 }
+
+/* Estimate a single-line UI string's width in MuPDF CSS pixels.
+ * The footer hints are ASCII; use proportional weights rather than a
+ * screen-width breakpoint so the font changes only when the actual label
+ * needs more room. */
+static int EstimateUITextWidth(const char *text, int font_size)
+{
+	const unsigned char *p = (const unsigned char *)text;
+	int width = 0;
+
+	for (; p && *p; p++)
+	{
+		int units = 55;
+		if (*p == ' ') units = 28;
+		else if (strchr("ilI.,:;!'|", *p)) units = 25;
+		else if (strchr("mwMW@%&", *p)) units = 85;
+		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p)) units = 65;
+		width += (font_size * units + 99) / 100;
+	}
+	return width;
+}
+
+static int FitUITextFontSize(const char *text, int available_width,
+	int preferred_size, int minimum_size)
+{
+	int estimated_width, fitted_size;
+	if (!text || available_width <= 0 || preferred_size <= 0)
+		return preferred_size;
+	estimated_width = EstimateUITextWidth(text, preferred_size);
+	if (estimated_width <= available_width)
+		return preferred_size;
+	fitted_size = preferred_size * available_width / estimated_width;
+	if (fitted_size < minimum_size) fitted_size = minimum_size;
+	return fitted_size;
+}
+
 
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
@@ -440,8 +475,6 @@ static void	Present( bool content_dirty, bool overlay_dirty )
 	SDL_RenderPresent(g_renderer);
 }
 
-// Simple 5x7 bitmap font for basic ASCII characters (32-126)
-// Each character is represented by 7 bytes, one per row
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
 {
@@ -464,10 +497,8 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	if (max_width <= 0 || line_height <= 0)
 		return;
 	copy = strdup(text);
-	if (!copy) {
-		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+	if (!copy)
 		return;
-	}
 	if (g_pending_ui_text_count == g_pending_ui_text_capacity) {
 		int capacity = g_pending_ui_text_capacity
 			? g_pending_ui_text_capacity * 2 : 32;
@@ -475,7 +506,6 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 			(size_t)capacity * sizeof(*grown));
 		if (!grown) {
 			free(copy);
-			DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
 			return;
 		}
 		g_pending_ui_text = grown;
@@ -540,14 +570,12 @@ static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
 		pending->highlight_height = highlight_height;
 		pending->highlight_color = highlight_color;
 	} else if (display && highlight_width > 0 && highlight_height > 0) {
-		/* QueueUIText already used the bitmap fallback. Redraw it over the
-		 * highlight so the fallback preserves the same text-on-top layering. */
+		/* Preserve the selected-row background if the text queue cannot grow. */
 		SDL_Rect box = {
 			highlight_x, (y * 4 + 2) / 3,
 			highlight_width, highlight_height
 		};
 		SDL_FillRect(display, &box, highlight_color);
-		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
 	}
 }
 
@@ -756,9 +784,6 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 					};
 					SDL_FillRect(display, &box, pending->highlight_color);
 				}
-				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
-					pending->item.max_width, pending->item.line_height,
-					pending->item.text, pending->item.r, pending->item.g, pending->item.b);
 			}
 		}
 	}
@@ -777,8 +802,17 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 }
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	/* Fixed ASCII labels and error messages use the allocation-free bitmap path. */
-	DrawStringBitmap(display, x, y, str, color);
+	Uint8 r, g, b;
+	int css_y, css_line_height, css_font_size;
+
+	if (!display || !str || !*str || x < 0 || x >= display->w)
+		return;
+	SDL_GetRGB(color, display->format, &r, &g, &b);
+	css_y = (y * 3 + 2) / 4;
+	css_line_height = (GuiScale(24) * 3 + 2) / 4;
+	css_font_size = (GuiScale(18) * 3 + 2) / 4;
+	QueueUIText(display, x, css_y, display->w - x, css_line_height,
+		css_font_size, str, r, g, b);
 }
 
 /* Queue Unicode labels for one batched MuPDF render per overlay surface.
@@ -2638,6 +2672,9 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			}
 		}
 	}
+
+	if (render_content)
+		FlushUIText(display, doc->doc);
 
 	if (render_content && g_page_indicator_pending)
 	{
