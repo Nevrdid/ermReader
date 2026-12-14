@@ -1549,7 +1549,7 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 {
 	ErmReader_Document *doc = rtd->doc;
 	double scale, local_y;
-	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
+	int page_w, page_h, max_x, dx = 0, old_x;
 	int target_page, target_max_y, page_delta;
 
 	switch (button) {
@@ -1876,7 +1876,7 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
 {
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, spread_w, max_x;
-    int dx = 0, old_x, proposed_x, step;
+    int dx = 0, old_x;
     int current_start, current_end, page_delta, target_page, target_max_y;
     double scale, local_y;
 
