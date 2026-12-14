@@ -97,7 +97,10 @@ does not mean those features are enabled in ermReader.
 
 - Project: https://www.libarchive.org/
 - Source: https://github.com/libarchive/libarchive
-- License: BSD 2-Clause License.
+- The main libarchive code is under the upstream New BSD (BSD-2-Clause)
+  license. This is not the only notice relevant to the source distribution:
+  upstream's `COPYING` explicitly says individual source-file headers control
+  and identifies files with additional licensing notices.
 - `build-libarchive.sh` downloads the 3.8.11 source release and verifies its
   pinned SHA-256 checksum before extraction.
 - Libarchive is built as a static library for the selected target and
@@ -106,6 +109,57 @@ does not mean those features are enabled in ermReader.
   RAR readers needed for CBR are part of libarchive itself. The application
   links the static library, so no libarchive shared object is required at
   runtime.
+
+### Notices used by the ermReader build
+
+MuPDF's `source/fitz/unlibarchive.c` calls
+`archive_read_support_filter_all()`. Consequently the static link includes
+the `.Z` compression-filter implementation from
+`libarchive/archive_read_support_filter_compress.c`. That file contains both
+the Tim Kientzle BSD-2-Clause notice and code derived from University of
+California Regents software. The Regents notice has its third clause removed
+at the Regents' request but retains the non-endorsement condition. It is
+permissive and compatible with ermReader's distribution, provided its
+copyright, conditions, and disclaimer are retained in binary notices.
+
+The relevant Regents notice, reproduced from the 3.8.11 source file, is:
+
+```text
+Copyright (c) 1985, 1986, 1992, 1993
+The Regents of the University of California. All rights reserved.
+
+This code is derived from software contributed to Berkeley by
+Diomidis Spinellis and James A. Woods, derived from original
+work by Spencer Thomas and Joseph Orost.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+4. Neither the name of the University nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The same source file also carries Tim Kientzle's BSD-2-Clause notice
+(`Copyright (c) 2003-2007 Tim Kientzle`). Preserve that notice as well.
+For source distributions, retain the upstream `COPYING` file and the
+individual source-file notices; do not treat the short license label here as
+a replacement for them.
 
 ## SDL2
 
