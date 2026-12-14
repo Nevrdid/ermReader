@@ -550,9 +550,8 @@ db_open_result ErmReader_Open( ErmReader_RTD *rtd, const char *filename, char *m
 	doc->fit_method = rtd->fit_method;
 	doc->finescale = 1;
 	RestoreLastPage( doc );
-	/* Explicit command-line fit and rotation take precedence over saved state. */
-	if (rtd->fit_method_set)
-		doc->fit_method = rtd->fit_method;
+	/* Fit mode is a global preference; ignore the legacy per-document value. */
+	doc->fit_method = rtd->fit_method;
 	if (rtd->startup_rotation_set) {
 		doc->rotation = ((rtd->startup_rotation % 4) + 4) % 4;
 		doc->xoffset = 0;
