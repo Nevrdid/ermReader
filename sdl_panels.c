@@ -105,9 +105,25 @@ static void PanelFooter(SDL_Surface *display, int gui_font_size, int x, int y,
 }
 
 
-typedef struct TOCNode { char *title; char *uri; int page; bool page_resolved; bool open; int n_children; struct TOCNode **children; } TOCNode;
-typedef struct { TOCNode *node; int depth; } TOCEntry;
-static TOCNode *g_toc; static TOCEntry *g_toc_entries; static int g_toc_count, g_toc_selection;
+typedef struct TOCNode {
+	char *title;
+	char *uri;
+	int page;
+	bool page_resolved;
+	bool open;
+	int n_children;
+	struct TOCNode **children;
+} TOCNode;
+
+typedef struct {
+	TOCNode *node;
+	int depth;
+} TOCEntry;
+
+static TOCNode *g_toc;
+static TOCEntry *g_toc_entries;
+static int g_toc_count;
+static int g_toc_selection;
 
 static void	TOCFreeTree( TOCNode *node )
 {
@@ -350,14 +366,80 @@ void SDLPanels_TOCSyncToPage(db_doc *doc, int page)
 }
 
 
-void SDLPanels_TOCClear(void){TOCFreeTree(g_toc);g_toc=NULL;free(g_toc_entries);g_toc_entries=NULL;g_toc_count=0;g_toc_selection=0;}
-int SDLPanels_TOCIsLoaded(void){return g_toc!=NULL;}
-int SDLPanels_TOCCount(void){return g_toc_count;}
-int SDLPanels_TOCSelection(void){return g_toc_selection;}
-void SDLPanels_TOCReset(void){CollapseTOCBranches(g_toc);g_toc_selection=0;RebuildTOCFlat();}
-int SDLPanels_TOCStepSelection(int d){int old=g_toc_selection;if(g_toc_count<=0)return 0;if(d>0&&g_toc_selection<g_toc_count-1)g_toc_selection++;else if(d<0&&g_toc_selection>0)g_toc_selection--;return old!=g_toc_selection;}
-int SDLPanels_TOCHierarchy(int d){TOCNode*n;int i,j,changed=0;if(!d||g_toc_count<=0)return 0;n=g_toc_entries[g_toc_selection].node;if(d>0&&n->n_children>0&&!n->open){n->open=true;RebuildTOCFlat();return 1;}if(d<0){if(n->n_children>0&&n->open){n->open=false;RebuildTOCFlat();return 1;}for(i=0;i<g_toc_count&&!changed;i++)for(j=0;j<g_toc_entries[i].node->n_children;j++)if(g_toc_entries[i].node->children[j]==n){if(i!=g_toc_selection){g_toc_selection=i;changed=1;}break;}}return changed;}
-int SDLPanels_TOCSelectedPage(db_doc*d){if(!d||g_toc_count<=0)return -1;return ResolveTOCNodePage(d,g_toc_entries[g_toc_selection].node);}
+void SDLPanels_TOCClear(void)
+{
+	TOCFreeTree(g_toc);
+	g_toc = NULL;
+	free(g_toc_entries);
+	g_toc_entries = NULL;
+	g_toc_count = 0;
+	g_toc_selection = 0;
+}
+
+int SDLPanels_TOCIsLoaded(void) { return g_toc != NULL; }
+int SDLPanels_TOCCount(void) { return g_toc_count; }
+int SDLPanels_TOCSelection(void) { return g_toc_selection; }
+
+void SDLPanels_TOCReset(void)
+{
+	CollapseTOCBranches(g_toc);
+	g_toc_selection = 0;
+	RebuildTOCFlat();
+}
+
+int SDLPanels_TOCStepSelection(int direction)
+{
+	int old_selection = g_toc_selection;
+
+	if (g_toc_count <= 0)
+		return 0;
+	if (direction > 0 && g_toc_selection < g_toc_count - 1)
+		g_toc_selection++;
+	else if (direction < 0 && g_toc_selection > 0)
+		g_toc_selection--;
+	return old_selection != g_toc_selection;
+}
+
+int SDLPanels_TOCHierarchy(int direction)
+{
+	TOCNode *node;
+	int i, j, changed = 0;
+
+	if (!direction || g_toc_count <= 0)
+		return 0;
+	node = g_toc_entries[g_toc_selection].node;
+	if (direction > 0 && node->n_children > 0 && !node->open) {
+		node->open = true;
+		RebuildTOCFlat();
+		return 1;
+	}
+	if (direction < 0) {
+		if (node->n_children > 0 && node->open) {
+			node->open = false;
+			RebuildTOCFlat();
+			return 1;
+		}
+		for (i = 0; i < g_toc_count && !changed; i++) {
+			for (j = 0; j < g_toc_entries[i].node->n_children; j++) {
+				if (g_toc_entries[i].node->children[j] == node) {
+					if (i != g_toc_selection) {
+						g_toc_selection = i;
+						changed = 1;
+					}
+					break;
+				}
+			}
+		}
+	}
+	return changed;
+}
+
+int SDLPanels_TOCSelectedPage(db_doc *doc)
+{
+	if (!doc || g_toc_count <= 0)
+		return -1;
+	return ResolveTOCNodePage(doc, g_toc_entries[g_toc_selection].node);
+}
 
 /* Navigation state belongs to the panel subsystem; the reader supplies
  * input events and remains responsible for the actions those selections trigger. */

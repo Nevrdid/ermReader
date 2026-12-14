@@ -337,15 +337,6 @@ void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 colo
 /* Queue Unicode labels for one batched MuPDF render per overlay surface.
  * db_render_ui_text lays out CSS coordinates at 3/4 scale and rasterizes at
  * 4/3. Keep this legacy helper for TOC/Help, whose layout uses CSS units. */
-static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
-	const char *utf8, Uint8 r, Uint8 g, Uint8 b)
-{
-	if (!utf8 || !*utf8 || max_w <= 0 || line_h < 8)
-		return 0;
-	SDLUI_QueueText(display, x, y, max_w, line_h, GuiScale(21), utf8, r, g, b);
-	return line_h;
-}
-
 /* Menu and dialog geometry is expressed in actual framebuffer pixels, like
  * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
  * used by MuPDF; horizontal coordinates already round-trip unchanged. */
