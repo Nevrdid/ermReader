@@ -2170,6 +2170,7 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 
 static void InvalidateContinuousGeometry(void)
 {
+	InvalidateContinuousRasterCache();
 	free(g_continuous_pages);
 	g_continuous_pages = NULL;
 	g_continuous_page_count = 0;
@@ -2368,26 +2369,124 @@ static int ContinuousScrollBy(ErmReader_RTD *rtd, SDL_Surface *display, int dire
 	return 1;
 }
 
-/* First prototype: render every page intersecting the vertical viewport.
- * This intentionally uses the existing page-region renderer and framebuffer;
- * strip/tile raster caching is a later optimisation once visual behaviour is
- * validated on the target handhelds. */
-static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
-	int *failed_page)
+#define CONTINUOUS_RASTER_STRIP_HEIGHT 64
+#define CONTINUOUS_RASTER_CACHE_LIMIT (4u * 1024u * 1024u)
+
+static SDL_Surface *g_continuous_strip_cache = NULL;
+static SDL_Surface *g_continuous_strip_scratch = NULL;
+static int *g_continuous_strip_tags = NULL;
+static int g_continuous_strip_count = 0;
+static int g_continuous_cache_xoffset = -1;
+static int g_continuous_cache_night = -1;
+
+static void InvalidateContinuousRasterCache(void)
+{
+	int i;
+	for (i = 0; i < g_continuous_strip_count; i++)
+		g_continuous_strip_tags[i] = -1;
+	g_continuous_cache_xoffset = -1;
+	g_continuous_cache_night = -1;
+}
+
+static void FreeContinuousRasterCache(void)
+{
+	if (g_continuous_strip_cache) SDL_FreeSurface(g_continuous_strip_cache);
+	if (g_continuous_strip_scratch) SDL_FreeSurface(g_continuous_strip_scratch);
+	free(g_continuous_strip_tags);
+	g_continuous_strip_cache = NULL;
+	g_continuous_strip_scratch = NULL;
+	g_continuous_strip_tags = NULL;
+	g_continuous_strip_count = 0;
+	g_continuous_cache_xoffset = -1;
+	g_continuous_cache_night = -1;
+}
+
+/* Keep only enough full-width strips to cover one viewport plus one spare
+ * strip. The 4 MiB cap makes the extra raster memory predictable on small
+ * handhelds; if allocation would exceed it, rendering falls back uncached. */
+static int EnsureContinuousRasterCache(SDL_Surface *display)
+{
+	int count = (display->h + CONTINUOUS_RASTER_STRIP_HEIGHT - 1)
+		/ CONTINUOUS_RASTER_STRIP_HEIGHT + 1;
+	int cache_h = count * CONTINUOUS_RASTER_STRIP_HEIGHT;
+	size_t bytes = (size_t)display->w * (size_t)cache_h * 4u;
+	if (bytes > CONTINUOUS_RASTER_CACHE_LIMIT)
+		return 0;
+	if (g_continuous_strip_cache
+		&& g_continuous_strip_cache->w == display->w
+		&& g_continuous_strip_count == count)
+		return 1;
+	FreeContinuousRasterCache();
+	g_continuous_strip_cache = SDL_CreateRGBSurfaceWithFormat(0,
+		display->w, cache_h, 32, SDL_PIXELFORMAT_XRGB8888);
+	g_continuous_strip_scratch = SDL_CreateRGBSurfaceWithFormat(0,
+		display->w, CONTINUOUS_RASTER_STRIP_HEIGHT, 32,
+		SDL_PIXELFORMAT_XRGB8888);
+	g_continuous_strip_tags = (int *)malloc((size_t)count * sizeof(int));
+	if (!g_continuous_strip_cache || !g_continuous_strip_scratch
+		|| !g_continuous_strip_tags)
+	{
+		FreeContinuousRasterCache();
+		return 0;
+	}
+	g_continuous_strip_count = count;
+	InvalidateContinuousRasterCache();
+	return 1;
+}
+
+static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
+	int strip_index, int *failed_page)
+{
+	ErmReader_Document *doc = rtd->doc;
+	int slot = strip_index % g_continuous_strip_count;
+	int slot_y = slot * CONTINUOUS_RASTER_STRIP_HEIGHT;
+	double strip_top = (double)strip_index * CONTINUOUS_RASTER_STRIP_HEIGHT;
+	double strip_bottom = strip_top + CONTINUOUS_RASTER_STRIP_HEIGHT;
+	Uint32 background = SDL_MapRGB(g_continuous_strip_scratch->format,
+		rtd->night ? 0x00 : rtd->c_background.r,
+		rtd->night ? 0x00 : rtd->c_background.g,
+		rtd->night ? 0x00 : rtd->c_background.b);
+	int page, first, xoffset = doc->xoffset;
+	SDL_Rect dst = { 0, slot_y, display->w, CONTINUOUS_RASTER_STRIP_HEIGHT };
+
+	SDL_FillRect(g_continuous_strip_scratch, NULL, background);
+	first = FirstContinuousPageAfterY(strip_top);
+	for (page = first; page < doc->page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double top = g->document_y + g->y_in_spread;
+		int max_x, spread_x, px, py;
+		if (g->document_y >= strip_bottom)
+			break;
+		if (top + g->page_h <= strip_top || top >= strip_bottom)
+			continue;
+		max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+		if (xoffset < 0) xoffset = 0;
+		if (xoffset > max_x) xoffset = max_x;
+		spread_x = g->spread_w < display->w
+			? (display->w - g->spread_w) / 2 : -xoffset;
+		px = spread_x + g->x_in_spread;
+		py = (int)(top - strip_top + 0.5);
+		RenderLogicalSpreadPage(rtd, g_continuous_strip_scratch, page,
+			px, py, g->page_w, g->page_h, g->scale, failed_page);
+	}
+	if (SDL_BlitSurface(g_continuous_strip_scratch, NULL,
+		g_continuous_strip_cache, &dst) != 0)
+		return 0;
+	g_continuous_strip_tags[slot] = strip_index;
+	return 1;
+}
+
+static int RenderContinuousDocumentUncached(ErmReader_RTD *rtd,
+	SDL_Surface *display, int *failed_page)
 {
 	ErmReader_Document *doc = rtd->doc;
 	int page, rendered = 0;
-	Uint32 background;
-	EnsureContinuousScrollPosition(rtd, display);
-	if (!g_continuous_pages)
-		return -1;
-
-	background = SDL_MapRGB(display->format,
+	Uint32 background = SDL_MapRGB(display->format,
 		rtd->night ? 0x00 : rtd->c_background.r,
 		rtd->night ? 0x00 : rtd->c_background.g,
 		rtd->night ? 0x00 : rtd->c_background.b);
 	SDL_FillRect(display, NULL, background);
-
 	{
 		int first = FirstContinuousPageAfterY(g_continuous_scroll_y);
 		double viewport_bottom = g_continuous_scroll_y + display->h;
@@ -2395,12 +2494,9 @@ static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
 		{
 			ContinuousPageGeometry *g = &g_continuous_pages[page];
 			double top = g->document_y + g->y_in_spread;
-			int xoffset = doc->xoffset;
-			int max_x, spread_x, px, py;
-			if (g->document_y >= viewport_bottom)
-				break;
-			if (top + g->page_h <= g_continuous_scroll_y
-				|| top >= viewport_bottom)
+			int xoffset = doc->xoffset, max_x, spread_x, px, py;
+			if (g->document_y >= viewport_bottom) break;
+			if (top + g->page_h <= g_continuous_scroll_y || top >= viewport_bottom)
 				continue;
 			max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
 			if (xoffset < 0) xoffset = 0;
@@ -2414,8 +2510,52 @@ static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
 			rendered++;
 		}
 	}
-	if (rendered)
-		g_rendered_content_this_frame = true;
+	if (rendered) g_rendered_content_this_frame = true;
+	return 0;
+}
+
+static int RenderContinuousDocument(ErmReader_RTD *rtd, SDL_Surface *display,
+	int *failed_page)
+{
+	int first_strip, last_strip, strip;
+	EnsureContinuousScrollPosition(rtd, display);
+	if (!g_continuous_pages)
+		return -1;
+	if (!EnsureContinuousRasterCache(display))
+		return RenderContinuousDocumentUncached(rtd, display, failed_page);
+	if (g_continuous_cache_xoffset != rtd->doc->xoffset
+		|| g_continuous_cache_night != rtd->night)
+	{
+		InvalidateContinuousRasterCache();
+		g_continuous_cache_xoffset = rtd->doc->xoffset;
+		g_continuous_cache_night = rtd->night;
+	}
+	first_strip = (int)(g_continuous_scroll_y
+		/ CONTINUOUS_RASTER_STRIP_HEIGHT);
+	last_strip = (int)((g_continuous_scroll_y + display->h - 1)
+		/ CONTINUOUS_RASTER_STRIP_HEIGHT);
+	for (strip = first_strip; strip <= last_strip; strip++)
+	{
+		int slot = strip % g_continuous_strip_count;
+		int slot_y = slot * CONTINUOUS_RASTER_STRIP_HEIGHT;
+		int source_y = (int)(strip * CONTINUOUS_RASTER_STRIP_HEIGHT
+			- g_continuous_scroll_y + 0.5);
+		int dest_y = source_y < 0 ? 0 : source_y;
+		int src_y = source_y < 0 ? -source_y : 0;
+		int copy_h = CONTINUOUS_RASTER_STRIP_HEIGHT - src_y;
+		SDL_Rect src, dst;
+		if (g_continuous_strip_tags[slot] != strip
+			&& !RenderContinuousRasterStrip(rtd, display, strip, failed_page))
+			return RenderContinuousDocumentUncached(rtd, display, failed_page);
+		if (dest_y + copy_h > display->h) copy_h = display->h - dest_y;
+		if (copy_h <= 0) continue;
+		src.x = 0; src.y = slot_y + src_y;
+		src.w = display->w; src.h = copy_h;
+		dst.x = 0; dst.y = dest_y; dst.w = display->w; dst.h = copy_h;
+		if (SDL_BlitSurface(g_continuous_strip_cache, &src, display, &dst) != 0)
+			return RenderContinuousDocumentUncached(rtd, display, failed_page);
+	}
+	g_rendered_content_this_frame = true;
 	return 0;
 }
 
