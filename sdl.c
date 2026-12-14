@@ -3927,7 +3927,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						&& physical_button == g_zoom_button)
 					{
 						if (!g_zoom_repeated && g_state == NORMAL
-							&& ApplyHeldZoom(rtd, display, button))
+							&& ApplyHeldZoom(rtd, display, physical_button))
 							flags |= FLAG_RENDER;
 						StopHeldZoom();
 					}
