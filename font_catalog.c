@@ -27,11 +27,22 @@ static char *decode_utf16(const unsigned char *p, size_t n)
     if (!s) return NULL;
     while (i + 1 < n) {
         uint32_t c = rd16(p + i); i += 2;
-        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n) {
-            uint32_t lo = rd16(p + i);
-            if (lo >= 0xDC00 && lo <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + lo - 0xDC00; i += 2; }
-            else c = 0xFFFD;
-        } else if (c >= 0xDC00 && c <= 0xDFFF) c = 0xFFFD;
+        if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 < n) {
+                uint32_t lo = rd16(p + i);
+                if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                    c = 0x10000 + ((c - 0xD800) << 10) + lo - 0xDC00;
+                    i += 2;
+                } else {
+                    c = 0xFFFD;
+                }
+            } else {
+                /* A final high surrogate is malformed UTF-16, not a scalar. */
+                c = 0xFFFD;
+            }
+        } else if (c >= 0xDC00 && c <= 0xDFFF) {
+            c = 0xFFFD;
+        }
         if (c < 0x80) s[o++] = (char)c;
         else if (c < 0x800) { s[o++] = (char)(0xC0 | (c >> 6)); s[o++] = (char)(0x80 | (c & 63)); }
         else if (c < 0x10000) { s[o++] = (char)(0xE0 | (c >> 12)); s[o++] = (char)(0x80 | ((c >> 6) & 63)); s[o++] = (char)(0x80 | (c & 63)); }

@@ -73,6 +73,19 @@ def write_pdf(path):
 
 write_pdf(os.path.join(root, "sample.pdf"))
 
+# Minimal SFNT with a malformed name ending in an unpaired UTF-16 high
+# surrogate. Font listing must replace it with U+FFFD rather than emit
+# invalid UTF-8 bytes.
+fonts = os.path.join(root, "fonts")
+os.makedirs(fonts, exist_ok=True)
+name_table = struct.pack(">HHH", 0, 1, 18)
+name_table += struct.pack(">HHHHHH", 3, 1, 0x0409, 1, 2, 0)
+name_table += b"\\xD8\\x00"
+font_header = b"\\x00\\x01\\x00\\x00" + struct.pack(">HHHH", 1, 0, 0, 0)
+font_directory = b"name" + struct.pack(">III", 0, 28, len(name_table))
+with open(os.path.join(fonts, "malformed.ttf"), "wb") as stream:
+    stream.write(font_header + font_directory + name_table)
+
 # A tiny valid RGBA PNG is enough to exercise MuPDF's image/archive path.
 def png_chunk(kind, payload):
     return (struct.pack(">I", len(payload)) + kind + payload
@@ -205,6 +218,24 @@ EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
 
 reader_status 0 "version command" -version
+
+# Malformed UTF-16 font names must be converted to valid UTF-8.
+reader_status 0 "font listing with malformed UTF-16 name" \
+    -font-dir="$FIXTURES/fonts" -list-fonts
+python3 - "$OUT" <<'PYFONT' || fail "malformed font name was not replaced with U+FFFD"
+import sys
+with open(sys.argv[1], "rb") as stream:
+    output = stream.read()
+if b"\\xef\\xbf\\xbd" not in output:
+    raise SystemExit(1)
+try:
+    output.decode("utf-8")
+except UnicodeDecodeError:
+    raise SystemExit(1)
+PYFONT
+PASS=$((PASS + 1))
+echo "PASS: malformed font name produces valid UTF-8"
+
 check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
 check_count "$EPUB" "EPUB"
