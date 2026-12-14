@@ -168,12 +168,21 @@ static int scan_directory(const char *dir, int depth)
     if (depth > 8 || !(d = opendir(dir))) return 0;
     while ((entry = readdir(d)) != NULL) {
         char path[PATH_MAX];
-        struct stat st;
+        struct stat st, link_st;
         size_t n;
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
         if (snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name) >= (int)sizeof(path)) continue;
-        if (lstat(path, &st)) continue;
-        if (S_ISDIR(st.st_mode)) { if (scan_directory(path, depth + 1)) { closedir(d); return -1; } continue; }
+        if (lstat(path, &link_st)) continue;
+        if (S_ISDIR(link_st.st_mode)) {
+            if (scan_directory(path, depth + 1)) { closedir(d); return -1; }
+            continue;
+        }
+        if (S_ISLNK(link_st.st_mode)) {
+            /* Follow font-file links, but never recurse through directory links. */
+            if (stat(path, &st) || !S_ISREG(st.st_mode)) continue;
+        } else {
+            st = link_st;
+        }
         if (!S_ISREG(st.st_mode) || access(path, R_OK)) continue;
         n = strlen(entry->d_name);
         if (n < 4 || (strcasecmp(entry->d_name + n - 4, ".ttf") && strcasecmp(entry->d_name + n - 4, ".otf"))) continue;
