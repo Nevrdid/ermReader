@@ -90,9 +90,47 @@ static int PanelFitFont(const char *text, int width, int preferred, int minimum)
 	return estimate < minimum ? minimum : estimate;
 }
 
-static void PanelFill(SDL_Surface *display, SDL_Rect *rect, Uint8 r, Uint8 g, Uint8 b)
+static void PanelFillColor(SDL_Surface *display, SDL_Rect *rect,
+	Uint8 r, Uint8 g, Uint8 b, Uint8 a)
 {
-	SDL_FillRect(display, rect, SDL_MapRGBA(display->format, r, g, b, 0xFF));
+	SDL_FillRect(display, rect, SDL_MapRGBA(display->format, r, g, b, a));
+}
+
+static void PanelFill(SDL_Surface *display, SDL_Rect *rect,
+	Uint8 r, Uint8 g, Uint8 b)
+{
+	PanelFillColor(display, rect, r, g, b, 0xFF);
+}
+
+static void PanelFrame(SDL_Surface *display, const SDL_Rect *panel,
+	int thickness, Uint32 color, int top, int bottom, int left, int right)
+{
+	SDL_Rect edge;
+
+	if (thickness <= 0)
+		return;
+	if (top) {
+		edge = *panel;
+		edge.h = thickness;
+		SDL_FillRect(display, &edge, color);
+	}
+	if (bottom) {
+		edge = *panel;
+		edge.y = panel->y + panel->h - thickness;
+		edge.h = thickness;
+		SDL_FillRect(display, &edge, color);
+	}
+	if (left) {
+		edge = *panel;
+		edge.w = thickness;
+		SDL_FillRect(display, &edge, color);
+	}
+	if (right) {
+		edge = *panel;
+		edge.x = panel->x + panel->w - thickness;
+		edge.w = thickness;
+		SDL_FillRect(display, &edge, color);
+	}
 }
 
 static void PanelFooter(SDL_Surface *display, int gui_font_size, int x, int y,
@@ -512,6 +550,17 @@ void SDLPanels_HelpStepSelection(int direction, int count, int height,
 }
 
 
+static void PanelFooterPixels(SDL_Surface *display, int gui_font_size,
+	int x, int y, int width, const char *text)
+{
+	int font = PanelFitFont(text, (width * 3) / 4,
+		PanelScale(14, gui_font_size), 8);
+
+	SDLUI_QueueText(display, x, (y * 3 + 2) / 4, width,
+		(PanelScale(20, gui_font_size) * 3 + 2) / 4,
+		font, text, 0x90, 0x90, 0xA0);
+}
+
 void SDLPanels_RenderTOC(SDL_Surface*d,int fs,int width){
  SDL_Rect panel;int extent=d->w*width/100,pad=PanelScale(8,fs),x=pad,y=pad,lh=PanelScale(27,fs),vh=(lh*4+2)/3,fh=PanelScale(40,fs),max,start=0,i,indent_step=PanelScale(21,fs);
  const char*footer="A: go  Y: find  B: back  L1/R1: width";panel=(SDL_Rect){0,0,extent,d->h};PanelFill(d,&panel,0x30,0x30,0x30);
@@ -572,24 +621,20 @@ void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_wid
 
 void SDLPanels_RenderMainMenu(SDL_Surface *display, int gui_font_size, int selection)
 {
-	SDL_Rect panel, border;
+	SDL_Rect panel;
 	int panel_w = display->w < PanelScale(480, gui_font_size) ? display->w - PanelScale(24, gui_font_size) : PanelScale(420, gui_font_size);
 	int panel_h = PanelScale(244, gui_font_size);
 	int x = (display->w - panel_w) / 2;
 	int y = (display->h - panel_h) / 2;
 	int pad = PanelScale(24, gui_font_size), row_y = y + PanelScale(76, gui_font_size), row_gap = PanelScale(44, gui_font_size), i;
 	const char *items[] = { "Options", "Help", "Exit" };
-	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
 	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
-	SDL_FillRect(display, &panel, background);
-	border = panel;
-	border.h = PanelScale(2, gui_font_size); SDL_FillRect(display, &border, outline);
-	border.y = y + panel_h - PanelScale(2, gui_font_size); SDL_FillRect(display, &border, outline);
-	border = panel; border.w = PanelScale(2, gui_font_size); SDL_FillRect(display, &border, outline);
-	border.x = x + panel_w - PanelScale(2, gui_font_size); SDL_FillRect(display, &border, outline);
+	PanelFillColor(display, &panel, 0x20, 0x20, 0x20, 0xF4);
+	PanelFrame(display, &panel, PanelScale(2, gui_font_size), outline,
+		1, 1, 1, 1);
 
 	PanelDrawUtf8Pixels(display, gui_font_size, x + pad, y + PanelScale(20, gui_font_size), panel_w - 2 * pad,
 		PanelScale(34, gui_font_size), 26, "Menu", 0xF0, 0xF0, 0xF0);
@@ -604,15 +649,15 @@ void SDLPanels_RenderMainMenu(SDL_Surface *display, int gui_font_size, int selec
 			PanelDrawUtf8Pixels(display, gui_font_size, x + pad, item_y, panel_w - 2 * pad,
 				PanelScale(30, gui_font_size), 22, items[i], 0xD0, 0xD0, 0xD0);
 	}
-	PanelDrawUtf8Pixels(display, gui_font_size, x + pad, y + panel_h - PanelScale(30, gui_font_size),
-		panel_w - 2 * pad, PanelScale(20, gui_font_size), 14, "A: select    B: close",
-		0x90, 0x90, 0xA0);
+	PanelFooterPixels(display, gui_font_size, x + pad,
+		y + panel_h - PanelScale(30, gui_font_size),
+		panel_w - 2 * pad, "A: select    B: close");
 }
 
 void SDLPanels_RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd, int gui_font_size, int selection)
 {
 	ErmReader_Document *doc = rtd->doc;
-	SDL_Rect panel, border;
+	SDL_Rect panel;
 	int panel_w = display->w * 3 / 5;
 	int panel_h = PanelScale(500, gui_font_size);
 	int x, y;
@@ -650,15 +695,10 @@ void SDLPanels_RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd, int 
 	values[7] = rtd->face_buttons_rotate ? "On" : "Off";
 
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
-	SDL_FillRect(display, &panel,
-		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
-	border = panel;
-	border.h = PanelScale(2, gui_font_size);
-	SDL_FillRect(display, &border,
-		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
-	border.y = y + panel_h - PanelScale(2, gui_font_size);
-	SDL_FillRect(display, &border,
-		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
+	PanelFillColor(display, &panel, 0x30, 0x30, 0x30, 0xF4);
+	PanelFrame(display, &panel, PanelScale(2, gui_font_size),
+		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF),
+		1, 1, 0, 0);
 
 	PanelDrawUtf8Pixels(display, gui_font_size, x + pad, y + PanelScale(18, gui_font_size), panel_w - 2 * pad,
 		PanelScale(34, gui_font_size), 26, "Options", 0xF0, 0xF0, 0xF0);
@@ -677,8 +717,8 @@ void SDLPanels_RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd, int 
 			PanelDrawUtf8Pixels(display, gui_font_size, x + pad, item_y, panel_w - 2 * pad,
 				PanelScale(28, gui_font_size), PanelScale(19, gui_font_size), row_text[i], color, color, color);
 	}
-	PanelDrawUtf8Pixels(display, gui_font_size, x + pad, y + panel_h - PanelScale(34, gui_font_size),
-		panel_w - 2 * pad, PanelScale(20, gui_font_size), 14,
-		"Up/Down: choose   Left/Right or A: change   B: back",
-		0x90, 0x90, 0xA0);
+	PanelFooterPixels(display, gui_font_size, x + pad,
+		y + panel_h - PanelScale(34, gui_font_size),
+		panel_w - 2 * pad,
+		"Up/Down: choose   Left/Right or A: change   B: back");
 }
