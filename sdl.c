@@ -148,6 +148,8 @@ static int g_continuous_cover_offset = -1, g_continuous_rtl = -1;
 static int g_continuous_reading_font_size = -1;
 static char g_continuous_reading_font[128] = "";
 
+static void InvalidateContinuousRasterCache(void);
+
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
 static int g_options_selection = 0;
