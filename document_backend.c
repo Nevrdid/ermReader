@@ -722,6 +722,30 @@ void db_close(db_doc *d)
 	ctx_release();
 }
 
+/* Allocate the per-page state as one transaction. Both explicit counting
+ * and reflow layout need the same metadata arrays; keeping allocation and
+ * rollback here prevents their failure paths from drifting apart. */
+static int alloc_page_metadata(int count, unsigned char **errors,
+	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid)
+{
+	*errors = calloc((size_t)count, 1);
+	*warnings = calloc((size_t)count, 1);
+	*bounds = calloc((size_t)count, sizeof(**bounds));
+	*bounds_valid = calloc((size_t)count, 1);
+	if (*errors && *warnings && *bounds && *bounds_valid)
+		return 0;
+
+	free(*errors);
+	free(*warnings);
+	free(*bounds);
+	free(*bounds_valid);
+	*errors = NULL;
+	*warnings = NULL;
+	*bounds = NULL;
+	*bounds_valid = NULL;
+	return -1;
+}
+
 int db_page_count(db_doc *d)
 {
 	return d ? d->page_count : 0;
@@ -754,11 +778,8 @@ int db_count_pages(db_doc *d)
 		count = fz_count_pages(ctx, d->doc);
 		if (count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
-		errors = calloc((size_t)count, 1);
-		warnings = calloc((size_t)count, 1);
-		bounds = calloc((size_t)count, sizeof(*bounds));
-		bounds_valid = calloc((size_t)count, 1);
-		if (!errors || !warnings || !bounds || !bounds_valid)
+		if (alloc_page_metadata(count, &errors, &warnings, &bounds,
+			&bounds_valid))
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 	}
 	fz_catch(ctx)
@@ -859,11 +880,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
-		errors = calloc((size_t)new_count, 1);
-		warnings = calloc((size_t)new_count, 1);
-		bounds = calloc((size_t)new_count, sizeof(*bounds));
-		bounds_valid = calloc((size_t)new_count, 1);
-		if (!errors || !warnings || !bounds || !bounds_valid)
+		if (alloc_page_metadata(new_count, &errors, &warnings, &bounds,
+			&bounds_valid))
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
 		new_page = 0;
 		if (old_location.chapter >= 0) {
