@@ -1,0 +1,49 @@
+name: Native smoke tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-smoke:
+    name: Build and run native smoke suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential \
+            cmake \
+            curl \
+            libsdl2-dev \
+            patch \
+            python3 \
+            qpdf
+
+      - name: Build static libarchive
+        run: ARCH=native ./build-libarchive.sh
+
+      - name: Build MuPDF
+        run: ARCH=native ./build-mupdf.sh
+
+      - name: Build ermReader and run headless smoke tests
+        run: |
+          make ARCH=native \
+            MUPDF=mupdf/native \
+            LIBARCHIVE=libarchive/native \
+            SDL2_CONFIG="$(command -v sdl2-config)" \
+            smoke
