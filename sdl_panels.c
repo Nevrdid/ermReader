@@ -33,6 +33,25 @@ static void PanelDrawUtf8Pixels(SDL_Surface *display, int gui_font_size, int x, 
 		utf8, r, g, b);
 }
 
+static void PanelDrawUtf8(SDL_Surface *display, int gui_font_size, int x, int y,
+ int max_w, int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
+{
+ if (!utf8 || !*utf8 || max_w <= 0 || line_h < 6) return;
+ SDLUI_QueueText(display, x, y, max_w, line_h,
+  PanelScale(font_size, gui_font_size), utf8, r, g, b);
+}
+
+static void PanelQueueTextWithRowHighlight(SDL_Surface *display, int gui_font_size,
+ int x, int y, int max_width, int line_height, int font_size,
+ const char *text, Uint8 r, Uint8 g, Uint8 b, int highlight_x,
+ int highlight_width, int highlight_height, Uint32 highlight_color)
+{
+ SDLUI_QueueTextWithRowHighlight(display, x, y, max_width,
+  PanelScale(line_height, gui_font_size),
+  PanelScale(font_size, gui_font_size), text, r, g, b,
+  highlight_x, highlight_width, highlight_height, highlight_color);
+}
+
 static void PanelQueueTextWithRowHighlightPixels(SDL_Surface *display, int gui_font_size, int x, int y, int max_width, int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b, int highlight_x, int highlight_width, int highlight_height, Uint32 highlight_color)
 {
 	SDLUI_QueueTextWithRowHighlight(display, x, (y * 3 + 2) / 4,
@@ -94,14 +113,14 @@ void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_widt
 	const char *footer = "A: go  Y: find  B: back  L1/R1: width";
 	panel.x = 0; panel.y = 0; panel.w = extent; panel.h = display->h;
 	PanelFill(display, &panel, 0x30, 0x30, 0x30);
-	PanelDrawUtf8Pixels(display, gui_font_size, x, y, extent - 2 * pad,
+	PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
 		line_h, 21, "Table of Contents", 0xE8, 0xE8, 0xE8);
 	y += PanelScale(36, gui_font_size);
 	if (visual_h < line_h) visual_h = line_h;
 	max_lines = (display->h - footer_h - y) / visual_h;
 	if (max_lines < 0) max_lines = 0;
 	if (count <= 0) {
-		PanelDrawUtf8Pixels(display, gui_font_size, x, y, extent - 2 * pad,
+		PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
 			line_h, 21, "No table of contents", 0xB8, 0xB8, 0xB8);
 	} else {
 		if (count > max_lines) {
@@ -119,12 +138,12 @@ void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_widt
 				rows[i].expandable ? (rows[i].expanded ? "-" : "+") : "",
 				rows[i].title ? rows[i].title : "");
 			if (i == selection)
-				PanelQueueTextWithRowHighlightPixels(display, gui_font_size,
+				PanelQueueTextWithRowHighlight(display, gui_font_size,
 					indent + 2, row_y, text_w, line_h, 21, row,
 					0xFF, 0xFF, 0x00, 0, extent, visual_h,
 					SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
 			else
-				PanelDrawUtf8Pixels(display, gui_font_size, indent + 2,
+				PanelDrawUtf8(display, gui_font_size, indent + 2,
 					row_y, text_w, line_h, 21, row, 0xB8, 0xB8, 0xB8);
 		}
 	}
@@ -147,7 +166,7 @@ void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_wid
 	const char *footer = "D-pad: select/fold  L1/R1: width  B: back";
 	panel.x = display->w - extent; panel.y = 0; panel.w = extent; panel.h = display->h;
 	PanelFill(display, &panel, 0x30, 0x30, 0x30);
-	PanelDrawUtf8Pixels(display, gui_font_size, x, PanelScale(8, gui_font_size),
+	PanelDrawUtf8(display, gui_font_size, x, PanelScale(8, gui_font_size),
 		extent - PanelScale(8, gui_font_size), line_h, 21, "Controls",
 		0xFF, 0xFF, 0xCC);
 	if (visible < 1) visible = 1;
@@ -159,18 +178,18 @@ void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_wid
 		Uint8 red = row->section ? 0xFF : 0xD0;
 		Uint8 green = row->section ? 0xFF : 0xD0;
 		Uint8 blue = row->section ? 0xCC : 0xD0;
-		if (row->selected)
-			PanelQueueTextWithRowHighlightPixels(display, gui_font_size, x,
+		if (scroll + i == selection)
+			PanelQueueTextWithRowHighlight(display, gui_font_size, x,
 				row_y, extent - PanelScale(8, gui_font_size), line_h, 21,
 				row->text, 0xFF, 0xFF, 0x00, panel.x, extent, visual_h,
 				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
 		else
-			PanelDrawUtf8Pixels(display, gui_font_size, x, row_y,
+			PanelDrawUtf8(display, gui_font_size, x, row_y,
 				extent - PanelScale(8, gui_font_size), line_h, 21,
 				row->text, red, green, blue);
 	}
 	if (max_scroll > 0 && scroll < max_scroll)
-		PanelDrawUtf8Pixels(display, gui_font_size,
+		PanelDrawUtf8(display, gui_font_size,
 			panel.x + extent - PanelScale(88, gui_font_size),
 			display->h - footer_h - PanelScale(8, gui_font_size),
 			PanelScale(80, gui_font_size), line_h, 21, "more", 0x80, 0x80, 0x90);

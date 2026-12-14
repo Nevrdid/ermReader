@@ -2283,8 +2283,6 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 			snprintf(text[count], sizeof(text[count]), "%s", line);
 		rows[count].text = text[count];
 		rows[count].section = section >= 0;
-		rows[count].selected = count == g_help_selected;
-		rows[count].expanded = section >= 0 && g_help_section_open[section];
 		count++;
 	}
 	SDLPanels_RenderHelp(display, g_gui_font_size, rtd->help_panel_width,

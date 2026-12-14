@@ -14,8 +14,6 @@ typedef struct {
 typedef struct {
 	const char *text;
 	int section;
-	int selected;
-	int expanded;
 } SDLPanels_HelpRow;
 
 void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_width,
