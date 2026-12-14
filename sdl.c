@@ -2414,7 +2414,10 @@ static int EnsureContinuousRasterCache(SDL_Surface *display)
 	size_t bytes = (size_t)display->w
 		* (size_t)(cache_h + CONTINUOUS_RASTER_STRIP_HEIGHT) * 4u;
 	if (bytes > CONTINUOUS_RASTER_CACHE_LIMIT)
+	{
+		FreeContinuousRasterCache();
 		return 0;
+	}
 	if (g_continuous_strip_cache
 		&& g_continuous_strip_cache->w == display->w
 		&& g_continuous_strip_count == count)
