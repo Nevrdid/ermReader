@@ -314,21 +314,7 @@ static int HelpLineAtVisibleIndex(int index)
 
 
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
-static SDL_Surface *DrawSurface(void) { return SDLDisplay_DrawSurface(); }
-static void DestroyFramebuffer(void) { SDLDisplay_DestroyFramebuffer(); }
-/* Reader keeps responsibility for releasing the continuous raster cache. */
-static int CreateFramebuffer(int w, int h)
-{
-	SDL_Surface *old = SDLDisplay_DrawSurface();
-	if (old && (old->w != w || old->h != h)) FreeContinuousRasterCache();
-	return SDLDisplay_CreateFramebuffer(g_renderer, w, h);
-}
-static void Present(bool content_dirty, bool overlay_dirty)
-{
-	SDLDisplay_Present(g_renderer, g_reader_rotation, g_display_rotation,
-		content_dirty, overlay_dirty);
-}
-
+static SDL_Surface *DrawSurface(void);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
 /* Combined-spread geometry: offsets are device pixels from the spread's
@@ -357,6 +343,22 @@ static int	HelpMaxScrollForHeight( int height );
  * current invalidation; display_rotation rotates both layers together. */
 static SDL_Window	*g_window = NULL;
 static SDL_Renderer	*g_renderer = NULL;
+static SDL_Surface *DrawSurface(void) { return SDLDisplay_DrawSurface(); }
+static void DestroyFramebuffer(void) { SDLDisplay_DestroyFramebuffer(); }
+/* Reader keeps responsibility for releasing the continuous raster cache. */
+static int CreateFramebuffer(int w, int h)
+{
+	SDL_Surface *old = SDLDisplay_DrawSurface();
+	if (old && (old->w != w || old->h != h)) FreeContinuousRasterCache();
+	return SDLDisplay_CreateFramebuffer(g_renderer, w, h);
+}
+static void Present(bool content_dirty, bool overlay_dirty)
+{
+	SDLDisplay_Present(g_renderer, g_reader_rotation, g_display_rotation,
+		content_dirty, overlay_dirty);
+}
+
+
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
 
 static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
