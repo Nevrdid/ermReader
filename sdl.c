@@ -186,7 +186,7 @@ static const char	*g_help_lines[] = {
 	"Hotkey+Right   Rotate page counter-clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
-	"Hotkey+L1      Toggle single / dual-page horizontal",
+	"Hotkey+L1      Toggle single / dual-page mode",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
 	"Reading behaviour",
@@ -3240,7 +3240,7 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
 			rtd->side_by_side = !rtd->side_by_side;
 			ShowActionMessage(rtd->side_by_side
-				? "Dual-page horizontal" : "Single-page mode");
+				? "Dual-page mode" : "Single-page mode");
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
