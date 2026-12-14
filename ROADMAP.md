@@ -85,8 +85,7 @@ This is the active workstream until the production-readiness pass is complete.
 ### Build, release, and dependency hygiene
 
 - Audit optional MuPDF build features against the formats and embedded resources ermReader actually supports; disable unused features only after confirming EPUB/PDF content does not depend on them.
-- Expand `THIRD_PARTY.md` to cover the actual `mupdf-third` bundled components (including FreeType, HarfBuzz, libjpeg, zlib, OpenJPEG, and JBIG2) and the URW Base-35 fonts. Confirm the exact notice/credit obligations for binary distributions.
-- For each release, identify the exact MuPDF source commit and all local patches used to build the distributed binaries; verify that the corresponding source is made available under the applicable AGPL terms.
+- For each binary release, publish the exact source archive identified in [`THIRD_PARTY.md`](THIRD_PARTY.md), all local patches and build configuration, the corresponding application source, and required third-party notices. Update the inventory whenever the dependency versions or enabled build features change.
 
 ## Global review follow-ups
 
@@ -97,4 +96,3 @@ This is the active workstream until the production-readiness pass is complete.
 - Preserve selected and expanded TOC entries across EPUB/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
-
