@@ -6,7 +6,7 @@
 static void check(const char *label, int actual, int expected)
 {
     if (actual != expected) {
-        fprintf(stderr, "%s: got %d, expected %d\\n", label, actual, expected);
+        fprintf(stderr, "%s: got %d, expected %d\n", label, actual, expected);
         exit(1);
     }
 }
