@@ -42,6 +42,7 @@ jobs:
             cmake \
             curl \
             libsdl2-dev \
+            fonts-dejavu-core \
             patch \
             python3 \
             qpdf
@@ -95,7 +96,6 @@ jobs:
             cmake \
             curl \
             file \
-            fonts-dejavu-core \
             gcc-aarch64-linux-gnu \
             g++-aarch64-linux-gnu \
             libdrm-dev:arm64 \
