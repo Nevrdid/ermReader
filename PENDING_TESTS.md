@@ -4,6 +4,10 @@ This is the verification queue, not a test history. It contains only checks that
 
 A code review or commit is not a build/device test. Record failures only while they remain unresolved, with enough detail to reproduce them.
 
+## Native smoke-test harness
+
+- [ ] Build natively and run `make ARCH=native MUPDF=mupdf/native LIBARCHIVE=libarchive/native SDL2_CONFIG="$PWD/sdl2/native/bin/sdl2-config" smoke`; verify PDF, CBZ, EPUB, and TXT page counts/exports, corrupt and missing-document exit codes, export bounds and cleanup, and confirm the commands run without SDL/display initialisation. Install `qpdf` or `mutool` to include the password-protected-PDF check; run as root with `setpriv` to include the unreadable-file check.
+
 ## Phase 1 — Build-system reliability
 
 - [ ] Build and run the ARMHF target.
