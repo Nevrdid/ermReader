@@ -629,6 +629,26 @@ static bool ParseIntegerSetting(const char *line, const char *key, int *value)
 	return true;
 }
 
+static bool ParseFitMethodSetting(const char *line, ErmReader_FitMethod *value)
+{
+	const char *key = "fit_method=";
+	size_t n = strlen(key);
+	char *end;
+	long parsed;
+
+	if (strncmp(line, key, n))
+		return false;
+	errno = 0;
+	parsed = strtol(line + n, &end, 10);
+	if (end == line + n || errno || parsed < NATURAL || parsed > PAGE
+		|| (*end != '\n' && *end != '\r' && *end != 0))
+		return false;
+	if (*end == '\r' && end[1] != '\n' && end[1] != 0)
+		return false;
+	*value = (ErmReader_FitMethod)parsed;
+	return true;
+}
+
 static bool ParseGuiFontSizeSetting(const char *line, int *value)
 {
 	const char *key = "gui_font_size=";
@@ -712,6 +732,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 	while (fgets( line, sizeof( line ), file ))
 	{
 		(void)ParseBooleanSetting( line, "night=", &rtd->night );
+		(void)ParseFitMethodSetting(line, &rtd->fit_method);
 		(void)ParseBooleanSetting( line, "right_to_left=", &rtd->right_to_left );
 		(void)ParseBooleanSetting( line, "side_by_side=", &side_by_side );
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
@@ -740,8 +761,8 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 	
 	{
 		int written = snprintf(content, sizeof(content),
-			"night=%d\nright_to_left=%d\nside_by_side=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
-			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
+			"night=%d\nfit_method=%d\nright_to_left=%d\nside_by_side=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
+			rtd->night ? 1 : 0, (int)rtd->fit_method, rtd->right_to_left ? 1 : 0,
 			rtd->side_by_side ? 1 : 0,
 			rtd->cover_page_offset ? 1 : 0,
 			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0,
