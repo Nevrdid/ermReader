@@ -36,6 +36,10 @@ static char *g_font_dir;
 static int g_font_catalog_scanned;
 
 static void load_user_css(fz_context *ctx);
+static int alloc_page_metadata(int count, unsigned char **errors,
+	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid);
+static void free_page_metadata(unsigned char **errors,
+	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid);
 
 static int scan_font_catalog(void)
 {
@@ -609,12 +613,9 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 			d->page_count = fz_count_pages(ctx, d->doc);
 			if (d->page_count <= 0)
 				fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
-			d->page_errors = calloc((size_t)d->page_count, 1);
-			d->page_warning_reported = calloc((size_t)d->page_count, 1);
-			d->page_bounds = calloc((size_t)d->page_count, sizeof(*d->page_bounds));
-			d->page_bounds_valid = calloc((size_t)d->page_count, 1);
-			if (!d->page_errors || !d->page_warning_reported
-				|| !d->page_bounds || !d->page_bounds_valid)
+			if (alloc_page_metadata(d->page_count, &d->page_errors,
+				&d->page_warning_reported, &d->page_bounds,
+				&d->page_bounds_valid))
 			{
 				tracking_alloc_failed = 1;
 				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
@@ -626,10 +627,8 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 		copy_message(message, message_size, fz_caught_message(ctx));
 		if (d->doc)
 			fz_drop_document(ctx, d->doc);
-		free(d->page_errors);
-		free(d->page_warning_reported);
-		free(d->page_bounds);
-		free(d->page_bounds_valid);
+		free_page_metadata(&d->page_errors, &d->page_warning_reported,
+			&d->page_bounds, &d->page_bounds_valid);
 		free(d);
 		free(p);
 		ctx_release();
@@ -691,17 +690,27 @@ void db_close(db_doc *d)
 		return;
 	drop_list(d);
 	fz_drop_document(d->ctx, d->doc);
-	free(d->page_errors);
-	free(d->page_warning_reported);
-	free(d->page_bounds);
-	free(d->page_bounds_valid);
+	free_page_metadata(&d->page_errors, &d->page_warning_reported,
+		&d->page_bounds, &d->page_bounds_valid);
 	free(d);
 	ctx_release();
 }
 
-/* Allocate the per-page state as one transaction. Both explicit counting
- * and reflow layout need the same metadata arrays; keeping allocation and
- * rollback here prevents their failure paths from drifting apart. */
+/* Keep the four per-page metadata arrays under one ownership contract. */
+static void free_page_metadata(unsigned char **errors,
+	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid)
+{
+	free(*errors);
+	free(*warnings);
+	free(*bounds);
+	free(*bounds_valid);
+	*errors = NULL;
+	*warnings = NULL;
+	*bounds = NULL;
+	*bounds_valid = NULL;
+}
+
+/* Allocate per-page metadata transactionally; leave every output NULL on failure. */
 static int alloc_page_metadata(int count, unsigned char **errors,
 	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid)
 {
@@ -712,14 +721,7 @@ static int alloc_page_metadata(int count, unsigned char **errors,
 	if (*errors && *warnings && *bounds && *bounds_valid)
 		return 0;
 
-	free(*errors);
-	free(*warnings);
-	free(*bounds);
-	free(*bounds_valid);
-	*errors = NULL;
-	*warnings = NULL;
-	*bounds = NULL;
-	*bounds_valid = NULL;
+	free_page_metadata(errors, warnings, bounds, bounds_valid);
 	return -1;
 }
 
@@ -766,10 +768,7 @@ int db_count_pages(db_doc *d)
 	}
 	if (!ok)
 	{
-		free(errors);
-		free(warnings);
-		free(bounds);
-		free(bounds_valid);
+		free_page_metadata(&errors, &warnings, &bounds, &bounds_valid);
 		return -1;
 	}
 	d->page_count = count;
@@ -905,10 +904,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		return -1;
 	}
 
-	free(d->page_errors);
-	free(d->page_warning_reported);
-	free(d->page_bounds);
-	free(d->page_bounds_valid);
+	free_page_metadata(&d->page_errors, &d->page_warning_reported,
+		&d->page_bounds, &d->page_bounds_valid);
 	d->page_errors = errors;
 	d->page_warning_reported = warnings;
 	d->page_bounds = bounds;
