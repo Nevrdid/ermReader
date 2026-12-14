@@ -64,6 +64,15 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           dpkg --add-architecture arm64
+          # Ubuntu publishes ARM64 packages on ports.ubuntu.com, not archive/security.ubuntu.com.
+          sed -i 's|^deb http://archive.ubuntu.com/ubuntu|deb [arch=amd64] http://archive.ubuntu.com/ubuntu|' /etc/apt/sources.list
+          sed -i 's|^deb http://security.ubuntu.com/ubuntu|deb [arch=amd64] http://security.ubuntu.com/ubuntu|' /etc/apt/sources.list
+          cat > /etc/apt/sources.list.d/arm64-ports.list <<'EOF'
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-updates main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-backports main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-security main restricted universe multiverse
+          EOF
           apt-get update
           apt-get install --yes --no-install-recommends \
             ca-certificates \
