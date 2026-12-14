@@ -1527,15 +1527,11 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 	const char *a = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_A);
 	const char *b = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_B);
 	const char *x = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_X);
-	const char *y = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_Y);
 
 	switch (line)
 	{
 		case 3:
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
-			return buffer;
-		case 4:
-			snprintf(buffer, size, "%s / %-10s Zoom in / zoom out", x, y);
 			return buffer;
 		case 9:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
@@ -3810,7 +3806,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				case SDL_QUIT: flags |= FLAG_QUIT; break;
 				case SDL_CONTROLLERBUTTONDOWN:
 				{
-					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
+					Uint8 physical_button = event.cbutton.button;
+					Uint8 button = MapControllerButton(rtd, physical_button);
 					if (button == READER_HOTKEY_BUTTON)
 					{
 						ListNavStop();
@@ -3883,10 +3880,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 						else if (g_state == OPTIONS) g_state = OptionsInput(rtd, button, &flags);
 						break;
 					}
-					if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
+					if ((physical_button == SDL_CONTROLLER_BUTTON_X || physical_button == SDL_CONTROLLER_BUTTON_Y)
 						&& g_state == NORMAL)
 					{
-						g_zoom_button = button;
+						g_zoom_button = physical_button;
 						g_zoom_repeated = false;
 						g_zoom_next = SDL_GetTicks() + ZOOM_REPEAT_DELAY_MS;
 					}
@@ -3911,9 +3908,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					break;
 				}
-				case SDL_CONTROLLERBUTTONUP:
+					case SDL_CONTROLLERBUTTONUP:
 				{
-					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
+					Uint8 physical_button = event.cbutton.button;
+					Uint8 button = MapControllerButton(rtd, physical_button);
 					if (button == READER_HOTKEY_BUTTON)
 					{
 						g_hotkey_button_held = false;
@@ -3925,8 +3923,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					else if (button == g_list_nav_button)
 						ListNavStop();
-					else if ((button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)
-						&& button == g_zoom_button)
+					else if ((physical_button == SDL_CONTROLLER_BUTTON_X || physical_button == SDL_CONTROLLER_BUTTON_Y)
+						&& physical_button == g_zoom_button)
 					{
 						if (!g_zoom_repeated && g_state == NORMAL
 							&& ApplyHeldZoom(rtd, display, button))
