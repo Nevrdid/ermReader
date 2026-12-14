@@ -1935,10 +1935,46 @@ static int EnsureContinuousRasterCache(SDL_Surface *display)
 	return 1;
 }
 
+/* Render the pages intersecting one vertical document-space interval.
+ * Cached strips and the uncached viewport share this placement path; only
+ * their target surface and vertical origin differ. Returns the number of
+ * intersecting pages considered, preserving the uncached startup fallback. */
+static int RenderContinuousPageInterval(ErmReader_RTD *rtd,
+	SDL_Surface *target, double origin_y, double interval_bottom,
+	int *failed_page)
+{
+	ErmReader_Document *doc = rtd->doc;
+	int page, rendered = 0;
+	int first = FirstContinuousPageAfterY(origin_y);
+
+	for (page = first; page < doc->page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double top = g->document_y + g->y_in_spread;
+		int xoffset = doc->xoffset, max_x, spread_x, px, py;
+
+		if (g->document_y >= interval_bottom)
+			break;
+		if (top + g->page_h <= origin_y || top >= interval_bottom)
+			continue;
+
+		max_x = g->spread_w > target->w ? g->spread_w - target->w : 0;
+		if (xoffset < 0) xoffset = 0;
+		if (xoffset > max_x) xoffset = max_x;
+		spread_x = g->spread_w < target->w
+			? (target->w - g->spread_w) / 2 : -xoffset;
+		px = spread_x + g->x_in_spread;
+		py = (int)(top - origin_y + 0.5);
+		RenderLogicalSpreadPage(rtd, target, page, px, py,
+			g->page_w, g->page_h, g->scale, failed_page);
+		rendered++;
+	}
+	return rendered;
+}
+
 static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
 	int strip_index, int *failed_page)
 {
-	ErmReader_Document *doc = rtd->doc;
 	int slot = strip_index % g_continuous_strip_count;
 	int slot_y = slot * CONTINUOUS_RASTER_STRIP_HEIGHT;
 	double strip_top = (double)strip_index * CONTINUOUS_RASTER_STRIP_HEIGHT;
@@ -1947,30 +1983,11 @@ static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
 		rtd->night ? 0x00 : rtd->c_background.r,
 		rtd->night ? 0x00 : rtd->c_background.g,
 		rtd->night ? 0x00 : rtd->c_background.b);
-	int page, first;
 	SDL_Rect dst = { 0, slot_y, display->w, CONTINUOUS_RASTER_STRIP_HEIGHT };
 
 	SDL_FillRect(g_continuous_strip_scratch, NULL, background);
-	first = FirstContinuousPageAfterY(strip_top);
-	for (page = first; page < doc->page_count; page++)
-	{
-		ContinuousPageGeometry *g = &g_continuous_pages[page];
-		double top = g->document_y + g->y_in_spread;
-		int xoffset = doc->xoffset, max_x, spread_x, px, py;
-		if (g->document_y >= strip_bottom)
-			break;
-		if (top + g->page_h <= strip_top || top >= strip_bottom)
-			continue;
-		max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
-		if (xoffset < 0) xoffset = 0;
-		if (xoffset > max_x) xoffset = max_x;
-		spread_x = g->spread_w < display->w
-			? (display->w - g->spread_w) / 2 : -xoffset;
-		px = spread_x + g->x_in_spread;
-		py = (int)(top - strip_top + 0.5);
-		RenderLogicalSpreadPage(rtd, g_continuous_strip_scratch, page,
-			px, py, g->page_w, g->page_h, g->scale, failed_page);
-	}
+	RenderContinuousPageInterval(rtd, g_continuous_strip_scratch,
+		strip_top, strip_bottom, failed_page);
 	if (SDL_BlitSurface(g_continuous_strip_scratch, NULL,
 		g_continuous_strip_cache, &dst) != 0)
 		return 0;
@@ -1981,37 +1998,18 @@ static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
 static int RenderContinuousDocumentUncached(ErmReader_RTD *rtd,
 	SDL_Surface *display, int *failed_page)
 {
-	ErmReader_Document *doc = rtd->doc;
-	int page, rendered = 0;
 	Uint32 background = SDL_MapRGB(display->format,
 		rtd->night ? 0x00 : rtd->c_background.r,
 		rtd->night ? 0x00 : rtd->c_background.g,
 		rtd->night ? 0x00 : rtd->c_background.b);
+	int rendered;
+
 	SDL_FillRect(display, NULL, background);
-	{
-		int first = FirstContinuousPageAfterY(g_continuous_scroll_y);
-		double viewport_bottom = g_continuous_scroll_y + display->h;
-		for (page = first; page < doc->page_count; page++)
-		{
-			ContinuousPageGeometry *g = &g_continuous_pages[page];
-			double top = g->document_y + g->y_in_spread;
-			int xoffset = doc->xoffset, max_x, spread_x, px, py;
-			if (g->document_y >= viewport_bottom) break;
-			if (top + g->page_h <= g_continuous_scroll_y || top >= viewport_bottom)
-				continue;
-			max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
-			if (xoffset < 0) xoffset = 0;
-			if (xoffset > max_x) xoffset = max_x;
-			spread_x = g->spread_w < display->w
-				? (display->w - g->spread_w) / 2 : -xoffset;
-			px = spread_x + g->x_in_spread;
-			py = (int)(top - g_continuous_scroll_y + 0.5);
-			RenderLogicalSpreadPage(rtd, display, page, px, py,
-				g->page_w, g->page_h, g->scale, failed_page);
-			rendered++;
-		}
-	}
-	if (rendered) g_rendered_content_this_frame = true;
+	rendered = RenderContinuousPageInterval(rtd, display,
+		g_continuous_scroll_y, g_continuous_scroll_y + display->h,
+		failed_page);
+	if (rendered)
+		g_rendered_content_this_frame = true;
 	return 0;
 }
 
