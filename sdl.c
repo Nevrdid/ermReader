@@ -357,6 +357,21 @@ static void	DestroyFramebuffer( void )
 	g_overlay_visible = false;
 }
 
+/* Release display resources in dependency order on every exit path. */
+static void ShutdownSDL(void)
+{
+	DestroyFramebuffer();
+	if (g_renderer) {
+		SDL_DestroyRenderer(g_renderer);
+		g_renderer = NULL;
+	}
+	if (g_window) {
+		SDL_DestroyWindow(g_window);
+		g_window = NULL;
+	}
+	SDL_Quit();
+}
+
 /* (Re)create the framebuffer and its textures; 0 on success.
  * Keep the current set alive until every replacement resource is ready. */
 
@@ -3566,6 +3581,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
+		ShutdownSDL();
 		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
@@ -3632,7 +3648,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			fprintf( stderr, "SDL display setup failed: %s\n", SDL_GetError() );
 			if (controller) SDL_GameControllerClose( controller );
-			SDL_Quit();
+			ShutdownSDL();
 			return ERMREADER_EXIT_DISPLAY;
 		}
 		display = DrawSurface();
@@ -3642,10 +3658,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	{
 		fprintf(stderr, "ermReader: initial document layout failed\n");
 		if (controller) SDL_GameControllerClose(controller);
-		DestroyFramebuffer();
-		if (g_renderer) SDL_DestroyRenderer(g_renderer);
-		if (g_window) SDL_DestroyWindow(g_window);
-		SDL_Quit();
+		ShutdownSDL();
 		return ERMREADER_EXIT_RENDER;
 	}
 	
@@ -3990,14 +4003,9 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	InvalidateContinuousGeometry();
 	FreeContinuousRasterCache();
 	if (controller) SDL_GameControllerClose( controller );
-	DestroyFramebuffer();
-	if (g_renderer)
-		SDL_DestroyRenderer( g_renderer );
-	if (g_window)
-		SDL_DestroyWindow( g_window );
 	SDL_FreeSurface(g_cached_ui_surface);
 	g_cached_ui_surface = NULL;
-	SDL_Quit();
+	ShutdownSDL();
 	
 	
 	return exit_status;
