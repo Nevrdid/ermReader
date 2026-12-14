@@ -1,6 +1,5 @@
 /* Emergency bitmap text fallback and small UI width heuristics. */
 #include <string.h>
-#include <SDL.h>
 #include "sdl_text.h"
 
 static const unsigned char bitmap_font[][7] = {
