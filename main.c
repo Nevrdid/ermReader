@@ -21,7 +21,6 @@
  * the AGPL-3.0-only application. Original Green attribution is retained.
  */
 
-#include <unistd.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <math.h>
@@ -34,7 +33,7 @@
 #endif
 
 
-const char	*help_text =
+static const char *help_text =
 "Usage:\n"
 "    ermReader [<options>] <document file>\n"
 "\n"
@@ -71,19 +70,19 @@ const char	*help_text =
 "Use the README for build and usage documentation.\n";
 
 
-void	PrintHelp()
+static void PrintHelp(void)
 {
 	puts( help_text );
 	return;
 }
 
-void	PrintVersion()
+static void PrintVersion(void)
 {
 	printf( "ermReader - the document reader\nversion: %s\nlicense: GNU AGPL-3.0-only\n", ERMREADER_VERSION );
 	return;
 }
 
-double	ReadFraction( char *str )
+static double ReadFraction(const char *str)
 {
 	double	numerator, denominator, result;
 	char	*end;
@@ -107,8 +106,6 @@ double	ReadFraction( char *str )
 	result = numerator / denominator;
 	return isfinite( result ) ? result : 0;
 }
-
-static void PrintFonts(void) { db_print_fonts(); }
 
 static int OpenExitCode( db_open_result result )
 {
@@ -205,309 +202,359 @@ static int ExportImage( const char *document, const char *out, int page, int max
 	return rc;
 }
 
-int	main( int argc, char *argv[] )
+enum { CLI_PARSE_CONTINUE = -1 };
+
+typedef struct {
+    bool page_count_only;
+    bool list_fonts;
+    bool export_options_set;
+    bool headless_options_present;
+    const char *reading_font;
+    const char *font_dir;
+    const char *export_path;
+    const char *document_file;
+    size_t mupdf_store_bytes;
+    int export_page;
+    int export_width;
+    int export_height;
+} StartupOptions;
+
+static void InitializeReaderDefaults(ErmReader_RTD *rtd)
 {
-	ErmReader_RTD	rtd;
-	char	*opt;
-	int i, err = 0, document_count = 0;
-	bool page_count_only = false, list_fonts = false;
-	const char *reading_font = NULL, *font_dir = NULL;
-	size_t mupdf_store_bytes = 32u << 20;
-	char *document_file = NULL;
-	const char *export_path = NULL;
-	int export_page = 1, export_w = 320, export_h = 320;
-	bool export_opts_set = false, export_options_present = false;
-	
-	rtd.flags = 0;
-	rtd.doc = NULL;
-	rtd.c_background.r = 0xFF;
-	rtd.c_background.g = 0xFF;
-	rtd.c_background.b = 0xFF;
-	rtd.c_background.a = 0xFF;
-	rtd.fit_method = WIDTH;
-	rtd.step = 0.2;
-	rtd.zoomstep = 1.2;	/* ~20% per zoom click */
-	rtd.side_by_side = 0;
-	rtd.toc_panel_width = 60;
-	rtd.help_panel_width = 60;
-	rtd.gui_font_size = 21;
-	rtd.reading_font_size = 12;
-	rtd.reading_font[0] = '\0';
-	rtd.cover_page_offset = false;
-	rtd.xbox_layout = true;
-	rtd.face_buttons_rotate = false;
-	rtd.night = false;
-	rtd.right_to_left = false;
-	rtd.startup_rotation = 0;
-	rtd.startup_rotation_set = false;
-	rtd.display_rotation = 0;
-	for (i = 1; i < argc; i++)
-	{
-		const char *arg;
-		if (argv[i][0] != '-')
-			continue;
-		arg = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
-		if (!strncmp( arg, "export=", 7 )
-			|| !strncmp( arg, "export-page=", 12 )
-			|| !strncmp( arg, "export-size=", 12 )
-			|| !strcmp( arg, "page-count" )
-			|| !strcmp( arg, "list-fonts" ))
-			export_options_present = true;
-	}
-	if (!export_options_present)
-		ErmReader_LoadSettings( &rtd );
-	
-	for (i = 1; i < argc; i++)
-	{
-		if (argv[i][0] != '-')
-			continue;
-		
-		opt = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
-		if (!strcmp( opt, "h" ) || !strcmp( opt, "help" ))
-		{
-			PrintHelp();
-			return 0;
-		}
-		else if (!strcmp( opt, "v" ) || !strcmp( opt, "version" ))
-		{
-			PrintVersion();
-			return 0;
-		}
-		else if (!strncmp( opt, "fit=", 4 ))
-		{
-			opt += 4;
-			if (!strcmp( opt, "width" ))
-				rtd.fit_method = WIDTH;
-			else if (!strcmp( opt, "height" ))
-				rtd.fit_method = HEIGHT;
-			else if (!strcmp( opt, "page" ))
-				rtd.fit_method = PAGE;
-			else if (!strcmp( opt, "none" ))
-				rtd.fit_method = NATURAL;
-			else
-				err = -1;
-		}
-		else if (!strncmp( opt, "rotation=", 9 ))
-		{
-			opt += 9;
-			if (!strcmp( opt, "0" ))
-				rtd.startup_rotation = 0;
-			else if (!strcmp( opt, "90" ))
-				rtd.startup_rotation = 1;
-			else if (!strcmp( opt, "180" ))
-				rtd.startup_rotation = 2;
-			else if (!strcmp( opt, "270" ))
-				rtd.startup_rotation = 3;
-			else
-				err = -1;
-			if (!err)
-				rtd.startup_rotation_set = true;
-		}
-		else if (!strncmp( opt, "display-rotation=", 17 ))
-		{
-			opt += 17;
-			if (!strcmp( opt, "0" ))
-				rtd.display_rotation = 0;
-			else if (!strcmp( opt, "90" ))
-				rtd.display_rotation = 1;
-			else if (!strcmp( opt, "180" ))
-				rtd.display_rotation = 2;
-			else if (!strcmp( opt, "270" ))
-				rtd.display_rotation = 3;
-			else
-				err = -1;
-		}
-		else if (!strcmp( opt, "rtl" ))
-			rtd.right_to_left = true;
-		else if (!strcmp( opt, "ltr" ))
-			rtd.right_to_left = false;
-		else if (!strncmp( opt, "face-button-rotation", 20 )
-			&& (opt[20] == '\0' || opt[20] == '='))
-		{
-			const char *value = opt[20] == '=' ? opt + 21 : "true";
-			if (!strcmp( value, "true" ) || !strcmp( value, "1" ))
-				rtd.face_buttons_rotate = true;
-			else if (!strcmp( value, "false" ) || !strcmp( value, "0" ))
-				rtd.face_buttons_rotate = false;
-			else
-				err = -1;
-		}
-		else if (!strncmp( opt, "controller-layout=", 18 ))
-		{
-			opt += 18;
-			if (!strcmp( opt, "nintendo" ))
-				rtd.xbox_layout = false;
-			else if (!strcmp( opt, "xbox" ))
-				rtd.xbox_layout = true;
-			else
-				err = -1;
-		}
-		else if (!strncmp( opt, "step=", 5 ))
-		{
-			opt += 5;
-			rtd.step = ReadFraction( opt );
-			if (rtd.step <= 0 || rtd.step > 1)
-				err = -1;
-		}
-		else if (!strncmp( opt, "zoomstep=", 9 ))
-		{
-			opt += 9;
-			rtd.zoomstep = ReadFraction( opt );
-			if (rtd.zoomstep <= 0)
-				err = -1;
-			
-			rtd.zoomstep += 1;
-		}
-		else if (!strncmp( opt, "cache=", 6 ))
-		{
-			char *end;
-			unsigned long mb;
-			opt += 6;
-			mb = strtoul( opt, &end, 10 );
-			if (*end || mb < 1 || mb > 1024)
-				err = -1;
-			else
-				mupdf_store_bytes = (size_t)mb << 20;
-		}
-		else if (!strcmp( opt, "page-count" ))
-			page_count_only = true;
-		else if (!strcmp( opt, "list-fonts" ))
-			list_fonts = true;
-		else if (!strncmp( opt, "font-dir=", 9 ))
-		{
-			opt += 9;
-			if (!*opt) err = -1; else font_dir = opt;
-		}
-		else if (!strncmp( opt, "font=", 5 ))
-		{
-			opt += 5;
-			if (!*opt)
-				err = -1;
-			else
-				reading_font = opt;
-		}
-		else if (!strncmp( opt, "export=", 7 ))
-		{
-			opt += 7;
-			if (!*opt)
-				err = -1;
-			else
-				export_path = opt;
-		}
-		else if (!strncmp( opt, "export-page=", 12 ))
-		{
-			char *end;
-			long n;
-			opt += 12;
-			n = strtol( opt, &end, 10 );
-			if (end == opt || *end || n < 1 || n > 1000000)
-				err = -1;
-			else
-				export_page = (int)n;
-			export_opts_set = true;
-		}
-		else if (!strncmp( opt, "export-size=", 12 ))
-		{
-			int w, h;
-			char tail;
-			opt += 12;
-			if (sscanf( opt, "%dx%d%c", &w, &h, &tail ) != 2
-				|| w < 16 || h < 16 || w > 4096 || h > 4096)
-				err = -1;
-			else
-			{
-				export_w = w;
-				export_h = h;
-			}
-			export_opts_set = true;
-		}
-		else if (!strcmp( opt, "fullscreen" ))
-			rtd.flags |= ERMREADER_FULLSCREEN;
-		else if (!strcmp( opt, "no-fullscreen" ))
-			rtd.flags &= ~ERMREADER_FULLSCREEN;
-		else
-			err = -1;
-		
-		if (err)
-		{
-			fprintf( stderr, "ermReader: invalid option or value: %s\n", argv[i] );
-			PrintHelp();
-			return ERMREADER_EXIT_USAGE;
-		}
-	}
-	
-	if (list_fonts || reading_font)
-	{
-		if (db_configure_font_dir(font_dir))
-		{
-			const char *bad_dir = font_dir ? font_dir : getenv("ERMREADER_FONT_DIR");
-			fprintf(stderr, "ermReader: cannot use font directory: %s\n",
-				bad_dir ? bad_dir : "<data directory>/fonts");
-			return ERMREADER_EXIT_USAGE;
-		}
-	}
+    memset(rtd, 0, sizeof(*rtd));
+    rtd->c_background.r = 0xFF;
+    rtd->c_background.g = 0xFF;
+    rtd->c_background.b = 0xFF;
+    rtd->c_background.a = 0xFF;
+    rtd->fit_method = WIDTH;
+    rtd->step = 0.2;
+    rtd->zoomstep = 1.2;
+    rtd->toc_panel_width = 60;
+    rtd->help_panel_width = 60;
+    rtd->gui_font_size = 21;
+    rtd->reading_font_size = 12;
+    rtd->xbox_layout = true;
+}
 
-	if (list_fonts)
-	{
-		if (db_scan_font_catalog())
-		{
-			fprintf(stderr, "ermReader: cannot scan the font directory.\n");
-			return ERMREADER_EXIT_USAGE;
-		}
-		PrintFonts();
-		return 0;
-	}
+static void InitializeStartupOptions(StartupOptions *options)
+{
+    memset(options, 0, sizeof(*options));
+    options->mupdf_store_bytes = 32u << 20;
+    options->export_page = 1;
+    options->export_width = 320;
+    options->export_height = 320;
+}
 
-	for (i = 1; i < argc; i++)
-		if (argv[i][0] != '-')
-		{
-			document_file = argv[i];
-			document_count++;
-		}
+/* Settings are intentionally skipped for headless commands. Keep this
+ * pre-scan separate from parsing: it preserves the existing startup order. */
+static bool HasHeadlessOptions(int argc, char *argv[])
+{
+    int i;
 
-	if (document_count != 1)
-	{
-		fprintf( stderr, "ermReader: please provide exactly one document file.\n\n" );
-		PrintHelp();
-		return ERMREADER_EXIT_USAGE;
-	}
-	if (page_count_only && export_path)
-	{
-		fprintf( stderr, "ermReader: -page-count cannot be combined with -export.\n" );
-		return ERMREADER_EXIT_USAGE;
-	}
-	if (!export_path && export_opts_set)
-	{
-		fprintf( stderr, "ermReader: -export-page and -export-size need -export=<file>.\n" );
-		return ERMREADER_EXIT_USAGE;
-	}
-	if (db_configure_font( reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : NULL) ))
-	{
-		fprintf( stderr, "ermReader: invalid or unreadable font: %s\n", reading_font ? reading_font : (rtd.reading_font[0] ? rtd.reading_font : "") );
-		return ERMREADER_EXIT_USAGE;
-	}
-	db_configure( mupdf_store_bytes, -1 );
-	if (page_count_only)
-		return PrintPageCount( document_file );
-	if (export_path)
-		return ExportImage( document_file, export_path, export_page, export_w, export_h );
-	{
-		char open_error[512];
-		db_open_result result = ErmReader_Open( &rtd, document_file, open_error, sizeof( open_error ) );
-		if (result != DB_OPEN_OK)
-		{
-			int exit_code;
-			exit_code = OpenExitCode( result );
-			{
-				char log_message[1024];
-				snprintf( log_message, sizeof( log_message ), "Cannot open '%s': %s",
-					document_file, open_error[0] ? open_error : "unknown error" );
-				ErmReader_LogMessage( log_message );
-				fprintf( stderr, "ermReader: %s\n", log_message );
-			}
-			return exit_code;
-		}
-	}
+    for (i = 1; i < argc; i++) {
+        const char *arg;
 
-	return ErmReader_SDL_Main( &rtd );
+        if (argv[i][0] != '-')
+            continue;
+        arg = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
+        if (!strncmp(arg, "export=", 7)
+            || !strncmp(arg, "export-page=", 12)
+            || !strncmp(arg, "export-size=", 12)
+            || !strcmp(arg, "page-count")
+            || !strcmp(arg, "list-fonts"))
+            return true;
+    }
+    return false;
+}
+
+static int ParseCommandLine(int argc, char *argv[],
+                            ErmReader_RTD *rtd, StartupOptions *options)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        char *opt;
+        int err = 0;
+
+        if (argv[i][0] != '-')
+            continue;
+        opt = argv[i][1] == '-' ? &argv[i][2] : &argv[i][1];
+
+        if (!strcmp(opt, "h") || !strcmp(opt, "help")) {
+            PrintHelp();
+            return 0;
+        } else if (!strcmp(opt, "v") || !strcmp(opt, "version")) {
+            PrintVersion();
+            return 0;
+        } else if (!strncmp(opt, "fit=", 4)) {
+            opt += 4;
+            if (!strcmp(opt, "width"))
+                rtd->fit_method = WIDTH;
+            else if (!strcmp(opt, "height"))
+                rtd->fit_method = HEIGHT;
+            else if (!strcmp(opt, "page"))
+                rtd->fit_method = PAGE;
+            else if (!strcmp(opt, "none"))
+                rtd->fit_method = NATURAL;
+            else
+                err = 1;
+        } else if (!strncmp(opt, "rotation=", 9)) {
+            opt += 9;
+            if (!strcmp(opt, "0"))
+                rtd->startup_rotation = 0;
+            else if (!strcmp(opt, "90"))
+                rtd->startup_rotation = 1;
+            else if (!strcmp(opt, "180"))
+                rtd->startup_rotation = 2;
+            else if (!strcmp(opt, "270"))
+                rtd->startup_rotation = 3;
+            else
+                err = 1;
+            if (!err)
+                rtd->startup_rotation_set = true;
+        } else if (!strncmp(opt, "display-rotation=", 17)) {
+            opt += 17;
+            if (!strcmp(opt, "0"))
+                rtd->display_rotation = 0;
+            else if (!strcmp(opt, "90"))
+                rtd->display_rotation = 1;
+            else if (!strcmp(opt, "180"))
+                rtd->display_rotation = 2;
+            else if (!strcmp(opt, "270"))
+                rtd->display_rotation = 3;
+            else
+                err = 1;
+        } else if (!strcmp(opt, "rtl")) {
+            rtd->right_to_left = true;
+        } else if (!strcmp(opt, "ltr")) {
+            rtd->right_to_left = false;
+        } else if (!strncmp(opt, "face-button-rotation", 20)
+                   && (opt[20] == '\0' || opt[20] == '=')) {
+            const char *value = opt[20] == '=' ? opt + 21 : "true";
+            if (!strcmp(value, "true") || !strcmp(value, "1"))
+                rtd->face_buttons_rotate = true;
+            else if (!strcmp(value, "false") || !strcmp(value, "0"))
+                rtd->face_buttons_rotate = false;
+            else
+                err = 1;
+        } else if (!strncmp(opt, "controller-layout=", 18)) {
+            opt += 18;
+            if (!strcmp(opt, "nintendo"))
+                rtd->xbox_layout = false;
+            else if (!strcmp(opt, "xbox"))
+                rtd->xbox_layout = true;
+            else
+                err = 1;
+        } else if (!strncmp(opt, "step=", 5)) {
+            opt += 5;
+            rtd->step = ReadFraction(opt);
+            if (rtd->step <= 0 || rtd->step > 1)
+                err = 1;
+        } else if (!strncmp(opt, "zoomstep=", 9)) {
+            opt += 9;
+            rtd->zoomstep = ReadFraction(opt);
+            if (rtd->zoomstep <= 0)
+                err = 1;
+            rtd->zoomstep += 1;
+        } else if (!strncmp(opt, "cache=", 6)) {
+            char *end;
+            unsigned long mb;
+            opt += 6;
+            mb = strtoul(opt, &end, 10);
+            if (*end || mb < 1 || mb > 1024)
+                err = 1;
+            else
+                options->mupdf_store_bytes = (size_t)mb << 20;
+        } else if (!strcmp(opt, "page-count")) {
+            options->page_count_only = true;
+        } else if (!strcmp(opt, "list-fonts")) {
+            options->list_fonts = true;
+        } else if (!strncmp(opt, "font-dir=", 9)) {
+            opt += 9;
+            if (!*opt)
+                err = 1;
+            else
+                options->font_dir = opt;
+        } else if (!strncmp(opt, "font=", 5)) {
+            opt += 5;
+            if (!*opt)
+                err = 1;
+            else
+                options->reading_font = opt;
+        } else if (!strncmp(opt, "export=", 7)) {
+            opt += 7;
+            if (!*opt)
+                err = 1;
+            else
+                options->export_path = opt;
+        } else if (!strncmp(opt, "export-page=", 12)) {
+            char *end;
+            long page;
+            opt += 12;
+            page = strtol(opt, &end, 10);
+            if (end == opt || *end || page < 1 || page > 1000000)
+                err = 1;
+            else
+                options->export_page = (int)page;
+            options->export_options_set = true;
+        } else if (!strncmp(opt, "export-size=", 12)) {
+            int width, height;
+            char tail;
+            opt += 12;
+            if (sscanf(opt, "%dx%d%c", &width, &height, &tail) != 2
+                || width < 16 || height < 16 || width > 4096 || height > 4096) {
+                err = 1;
+            } else {
+                options->export_width = width;
+                options->export_height = height;
+            }
+            options->export_options_set = true;
+        } else if (!strcmp(opt, "fullscreen")) {
+            rtd->flags |= ERMREADER_FULLSCREEN;
+        } else if (!strcmp(opt, "no-fullscreen")) {
+            rtd->flags &= ~ERMREADER_FULLSCREEN;
+        } else {
+            err = 1;
+        }
+
+        if (err) {
+            fprintf(stderr, "ermReader: invalid option or value: %s\n", argv[i]);
+            PrintHelp();
+            return ERMREADER_EXIT_USAGE;
+        }
+    }
+
+    return CLI_PARSE_CONTINUE; /* Parsing completed; startup should continue. */
+}
+
+static int ConfigureFontOptions(const StartupOptions *options, bool *finished)
+{
+    *finished = false;
+    if (!options->list_fonts && !options->reading_font)
+        return 0;
+
+    if (db_configure_font_dir(options->font_dir)) {
+        const char *bad_dir = options->font_dir
+            ? options->font_dir : getenv("ERMREADER_FONT_DIR");
+        fprintf(stderr, "ermReader: cannot use font directory: %s\n",
+                bad_dir ? bad_dir : "<data directory>/fonts");
+        return ERMREADER_EXIT_USAGE;
+    }
+
+    if (options->list_fonts) {
+        if (db_scan_font_catalog()) {
+            fprintf(stderr, "ermReader: cannot scan the font directory.\n");
+            return ERMREADER_EXIT_USAGE;
+        }
+        db_print_fonts();
+        *finished = true;
+        return 0;
+    }
+
+    return 0;
+}
+
+static int FindDocumentArgument(int argc, char *argv[],
+                                const char **document_file)
+{
+    int i, count = 0;
+
+    for (i = 1; i < argc; i++) {
+        if (argv[i][0] == '-')
+            continue;
+        *document_file = argv[i];
+        count++;
+    }
+
+    if (count != 1) {
+        fprintf(stderr, "ermReader: please provide exactly one document file.\n\n");
+        PrintHelp();
+        return ERMREADER_EXIT_USAGE;
+    }
+    return 0;
+}
+
+static int ValidateHeadlessOptions(const StartupOptions *options)
+{
+    if (options->page_count_only && options->export_path) {
+        fprintf(stderr, "ermReader: -page-count cannot be combined with -export.\n");
+        return ERMREADER_EXIT_USAGE;
+    }
+    if (!options->export_path && options->export_options_set) {
+        fprintf(stderr, "ermReader: -export-page and -export-size need -export=<file>.\n");
+        return ERMREADER_EXIT_USAGE;
+    }
+    return 0;
+}
+
+int main(int argc, char *argv[])
+{
+    ErmReader_RTD rtd;
+    StartupOptions options;
+    int result;
+    bool font_listing_finished;
+
+    InitializeReaderDefaults(&rtd);
+    InitializeStartupOptions(&options);
+
+    options.headless_options_present = HasHeadlessOptions(argc, argv);
+    if (!options.headless_options_present)
+        ErmReader_LoadSettings(&rtd);
+
+    result = ParseCommandLine(argc, argv, &rtd, &options);
+    if (result != CLI_PARSE_CONTINUE)
+        return result;
+
+    result = ConfigureFontOptions(&options, &font_listing_finished);
+    if (result)
+        return result;
+    if (font_listing_finished)
+        return 0;
+
+    result = FindDocumentArgument(argc, argv, &options.document_file);
+    if (result)
+        return result;
+
+    result = ValidateHeadlessOptions(&options);
+    if (result)
+        return result;
+
+    if (db_configure_font(options.reading_font
+            ? options.reading_font
+            : (rtd.reading_font[0] ? rtd.reading_font : NULL))) {
+        const char *font = options.reading_font
+            ? options.reading_font : rtd.reading_font;
+        fprintf(stderr, "ermReader: invalid or unreadable font: %s\n",
+                font);
+        return ERMREADER_EXIT_USAGE;
+    }
+
+    db_configure(options.mupdf_store_bytes, -1);
+
+    if (options.page_count_only)
+        return PrintPageCount(options.document_file);
+    if (options.export_path)
+        return ExportImage(options.document_file, options.export_path,
+                           options.export_page,
+                           options.export_width, options.export_height);
+
+    {
+        char open_error[512];
+        db_open_result open_result = ErmReader_Open(
+            &rtd, options.document_file, open_error, sizeof(open_error));
+
+        if (open_result != DB_OPEN_OK) {
+            char log_message[1024];
+            int exit_code = OpenExitCode(open_result);
+
+            snprintf(log_message, sizeof(log_message), "Cannot open '%s': %s",
+                     options.document_file,
+                     open_error[0] ? open_error : "unknown error");
+            ErmReader_LogMessage(log_message);
+            fprintf(stderr, "ermReader: %s\n", log_message);
+            return exit_code;
+        }
+    }
+
+    return ErmReader_SDL_Main(&rtd);
 }
