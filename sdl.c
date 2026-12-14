@@ -3543,7 +3543,7 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 
 /* Release reader-owned caches and SDL objects while SDL is still active.
  * Keep this as the single teardown path for both partial setup and normal exit. */
-static void ShutdownSDL(void)
+static void ShutdownReaderSession(void)
 {
 	int i;
 
@@ -3607,7 +3607,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
-		ShutdownSDL();
+		ShutdownReaderSession();
 		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
@@ -3674,7 +3674,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			fprintf( stderr, "SDL display setup failed: %s\n", SDL_GetError() );
 			if (controller) SDL_GameControllerClose( controller );
-			ShutdownSDL();
+			ShutdownReaderSession();
 			return ERMREADER_EXIT_DISPLAY;
 		}
 		display = DrawSurface();
@@ -3684,7 +3684,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	{
 		fprintf(stderr, "ermReader: initial document layout failed\n");
 		if (controller) SDL_GameControllerClose(controller);
-		ShutdownSDL();
+		ShutdownReaderSession();
 		return ERMREADER_EXIT_RENDER;
 	}
 	
@@ -4027,7 +4027,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	
 	ErmReader_SaveAllLastPages( rtd );
 	if (controller) SDL_GameControllerClose( controller );
-	ShutdownSDL();
+	ShutdownReaderSession();
 	
 	
 	return exit_status;
