@@ -1,5 +1,6 @@
 # Build output
 *.o
+*.d
 ermReader
 
 # MuPDF build workspace and generated prefixes
