@@ -209,8 +209,8 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | Option | Description |
 | --- | --- |
 | `-fit=none\|width\|height\|page` | Initial fit mode (default: `width`) |
-| `-step=<fraction>` | Scroll step as a fraction of the viewport (default: `0.2`, leaving 80% overlap) |
-| `-zoomstep=<fraction>` | Zoom increment above 1 (default: `1/5`, i.e. 20%) |
+| `-step=<fraction>` | Scroll step as a fraction of the viewport; accepts a decimal (`0.2`) or ratio (`1/5`) (default: `0.2`, leaving 80% overlap) |
+| `-zoomstep=<fraction>` | Zoom increment above 1; accepts a decimal (`0.2`) or ratio (`1/5`) (default: `1/5`, giving a `1.2×` multiplier) |
 | `-face-button-rotation[=true\|false]` | Rotate face-button actions with the reader (default: `false`; bare `-face-button-rotation` means `true`). D-pad and L1/R1 always follow reader orientation |
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |

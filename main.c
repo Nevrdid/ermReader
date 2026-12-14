@@ -23,6 +23,8 @@
 
 #include <unistd.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "ermreader.h"
@@ -38,8 +40,8 @@ const char	*help_text =
 "\n"
 "The following options are available:\n"
 "    -fit=<mode>                 initial fit: none, width, height or page\n"
-"    -step=<fraction>            scroll step as a fraction of the viewport (default: 0.2)\n"
-"    -zoomstep=<fraction>        zoom increment as a fraction (default: 1/5)\n"
+"    -step=<fraction>            scroll step as a fraction (decimal or N/D; default: 0.2)\n"
+"    -zoomstep=<fraction>        zoom increment as a fraction (decimal or N/D; default: 1/5)\n"
 "    -rotation=<degrees>         initial reader rotation: 0, 90, 180 or 270\n"
 "    -display-rotation=<degrees> rotate the complete display: 0, 90, 180 or 270\n"
 "    -rtl                        start in right-to-left reading order\n"
@@ -83,24 +85,27 @@ void	PrintVersion()
 
 double	ReadFraction( char *str )
 {
-	double	res;
-	long	tmp;
-	char	*str2;
-	
-	res = strtol( str, &str2, 10 );
-	if (!*str2)
-		return res;
-	
-	if (*str2 != '/')
+	double	numerator, denominator, result;
+	char	*end;
+
+	errno = 0;
+	numerator = strtod( str, &end );
+	if (end == str || errno == ERANGE || !isfinite( numerator ))
 		return 0;
-	
-	str2++;
-	tmp = strtol( str2, &str2, 10 );
-	if (!tmp || *str2)
+	if (!*end)
+		return numerator;
+	if (*end != '/')
 		return 0;
-	
-	res /= tmp;
-	return res;
+
+	str = end + 1;
+	errno = 0;
+	denominator = strtod( str, &end );
+	if (end == str || *end || errno == ERANGE || !isfinite( denominator )
+		|| denominator == 0)
+		return 0;
+
+	result = numerator / denominator;
+	return isfinite( result ) ? result : 0;
 }
 
 static void PrintFonts(void) { db_print_fonts(); }
