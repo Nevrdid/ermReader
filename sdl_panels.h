@@ -25,4 +25,22 @@ void SDLPanels_RenderMainMenu(SDL_Surface *display, int gui_font_size, int selec
 void SDLPanels_RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd,
  int gui_font_size, int selection);
 
+/* Panel-owned navigation and presentation state. */
+void SDLPanels_ResetMainMenu(void);
+int SDLPanels_MainMenuSelection(void);
+void SDLPanels_StepMainMenu(int direction);
+void SDLPanels_ResetOptions(void);
+int SDLPanels_OptionsSelection(void);
+void SDLPanels_StepOptions(int direction);
+void SDLPanels_ResetHelp(void);
+int SDLPanels_HelpSelection(void);
+void SDLPanels_SetHelpSelection(int selection);
+int SDLPanels_HelpScroll(void);
+void SDLPanels_SetHelpScroll(int scroll);
+int SDLPanels_HelpSectionOpen(int section);
+void SDLPanels_SetHelpSectionOpen(int section, int open);
+void SDLPanels_HelpStepSelection(int direction, int count, int height,
+	int gui_font_size);
+int SDLPanels_HelpMaxScroll(int count, int height, int gui_font_size);
+
 #endif

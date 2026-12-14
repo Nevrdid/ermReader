@@ -100,6 +100,79 @@ static void PanelFooter(SDL_Surface *display, int gui_font_size, int x, int y,
 		PanelScale(20, gui_font_size), font, text, 0xA0, 0xA0, 0xB0);
 }
 
+
+/* Navigation state belongs to the panel subsystem; the reader supplies
+ * input events and remains responsible for the actions those selections trigger. */
+static int g_menu_selection;
+static int g_options_selection;
+static int g_help_selection;
+static int g_help_scroll;
+static int g_help_sections[5];
+
+void SDLPanels_ResetMainMenu(void) { g_menu_selection = 0; }
+int SDLPanels_MainMenuSelection(void) { return g_menu_selection; }
+void SDLPanels_StepMainMenu(int direction)
+{
+	g_menu_selection = (g_menu_selection + (direction > 0 ? 1 : 2)) % 3;
+}
+void SDLPanels_ResetOptions(void) { g_options_selection = 0; }
+int SDLPanels_OptionsSelection(void) { return g_options_selection; }
+void SDLPanels_StepOptions(int direction)
+{
+	g_options_selection = (g_options_selection + (direction > 0 ? 1 : 8)) % 9;
+}
+void SDLPanels_ResetHelp(void)
+{
+	int i;
+	g_help_selection = 0;
+	g_help_scroll = 0;
+	for (i = 0; i < 5; i++) g_help_sections[i] = 0;
+}
+int SDLPanels_HelpSelection(void) { return g_help_selection; }
+void SDLPanels_SetHelpSelection(int selection)
+{
+	g_help_selection = selection < 0 ? 0 : selection;
+}
+int SDLPanels_HelpScroll(void) { return g_help_scroll; }
+void SDLPanels_SetHelpScroll(int scroll)
+{
+	g_help_scroll = scroll < 0 ? 0 : scroll;
+}
+int SDLPanels_HelpSectionOpen(int section)
+{
+	return section >= 0 && section < 5 ? g_help_sections[section] : 0;
+}
+void SDLPanels_SetHelpSectionOpen(int section, int open)
+{
+	if (section >= 0 && section < 5) g_help_sections[section] = open != 0;
+}
+int SDLPanels_HelpMaxScroll(int count, int height, int gui_font_size)
+{
+	int visible = (height - PanelScale(88, gui_font_size))
+		/ PanelScale(36, gui_font_size);
+	if (visible < 1) visible = 1;
+	return count > visible ? count - visible : 0;
+}
+void SDLPanels_HelpStepSelection(int direction, int count, int height,
+	int gui_font_size)
+{
+	int visible = (height - PanelScale(88, gui_font_size))
+		/ PanelScale(36, gui_font_size);
+	int anchor = ((height * 3 / 4) - PanelScale(80, gui_font_size))
+		/ PanelScale(36, gui_font_size) + 1;
+	int max_scroll;
+	if (visible < 1) visible = 1;
+	if (anchor < 1) anchor = 1;
+	if (direction > 0 && g_help_selection < count - 1) g_help_selection++;
+	else if (direction < 0 && g_help_selection > 0) g_help_selection--;
+	max_scroll = count > visible ? count - visible : 0;
+	if (g_help_selection < g_help_scroll) g_help_scroll = g_help_selection;
+	else if (g_help_selection >= g_help_scroll + anchor)
+		g_help_scroll = g_help_selection - anchor + 1;
+	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
+}
+
+
 void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_width,
 	const SDLPanels_TOCRow *rows, int count, int selection)
 {

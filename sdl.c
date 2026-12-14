@@ -159,8 +159,6 @@ static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *disp
 static int FirstContinuousPageAfterY(double y);
 
 static bool	g_help_active = false;
-static int g_main_menu_selection = 0;
-static int g_options_selection = 0;
 static int g_gui_font_size = 21;
 
 /* Shared interface scale: 21 px is the original baseline. */
@@ -181,7 +179,6 @@ static int GuiScale(int value)
 
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
-static int	g_help_scroll = 0;
 
 static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
 
@@ -232,8 +229,6 @@ static const char	*g_help_lines[] = {
 #define HELP_SECTION_COUNT 5
 #define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 14
 #define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 15
-static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false };
-static int g_help_selected = 0;
 static bool g_help_reflowable_document = false;
 
 static int HelpSectionForLine(int line)
@@ -261,7 +256,7 @@ static int HelpLineIsVisible(int line)
 		if (section >= 0)
 			break;
 	}
-	return section < 0 || g_help_section_open[section] || HelpSectionForLine(line) >= 0;
+	return section < 0 || SDLPanels_HelpSectionOpen(section) || HelpSectionForLine(line) >= 0;
 }
 
 static int HelpVisibleLineCount(void)
@@ -2123,9 +2118,9 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			RenderTOC(SDLDisplay_OverlaySurface(), rtd);
 			RenderHelp(SDLDisplay_OverlaySurface(), rtd);
 			if (g_state == MAIN_MENU)
-				SDLPanels_RenderMainMenu(SDLDisplay_OverlaySurface(), g_gui_font_size, g_main_menu_selection);
+				SDLPanels_RenderMainMenu(SDLDisplay_OverlaySurface(), g_gui_font_size, SDLPanels_MainMenuSelection());
 			else if (g_state == OPTIONS)
-				SDLPanels_RenderOptionsPanel(SDLDisplay_OverlaySurface(), rtd, g_gui_font_size, g_options_selection);
+				SDLPanels_RenderOptionsPanel(SDLDisplay_OverlaySurface(), rtd, g_gui_font_size, SDLPanels_OptionsSelection());
 			if (page_indicator_visible)
 				RenderLogicalPageIndicator(SDLDisplay_OverlaySurface(), rtd, rtd->doc);
 			if (action_message_visible)
@@ -2169,23 +2164,7 @@ static void SkipPages(ErmReader_Document *doc, ErmReader_RTD *rtd, int delta,
 
 static void HelpStepSelection(int dir, int height)
 {
-	int count = HelpVisibleLineCount();
-	int visible = (height - GuiScale(88)) / GuiScale(36);
-	int anchor = ((height * 3 / 4) - GuiScale(80)) / GuiScale(36) + 1;
-	int max_scroll;
-	if (visible < 1) visible = 1;
-	if (anchor < 1) anchor = 1;
-	if (dir > 0 && g_help_selected < count - 1)
-		g_help_selected++;
-	else if (dir < 0 && g_help_selected > 0)
-		g_help_selected--;
-	max_scroll = count > visible ? count - visible : 0;
-	if (g_help_selected < g_help_scroll)
-		g_help_scroll = g_help_selected;
-	else if (g_help_selected >= g_help_scroll + anchor)
-		g_help_scroll = g_help_selected - anchor + 1;
-	if (g_help_scroll > max_scroll)
-		g_help_scroll = max_scroll;
+	SDLPanels_HelpStepSelection(dir, HelpVisibleLineCount(), height, g_gui_font_size);
 }
 
 /* Input has already been rotated into logical overlay coordinates. */
@@ -2206,10 +2185,7 @@ static void HelpListNavStart(Uint8 button, int dir)
 
 static int HelpMaxScrollForHeight(int height)
 {
-	int visible = (height - GuiScale(88)) / GuiScale(36);
-	int count = HelpVisibleLineCount();
-	if (visible < 1) visible = 1;
-	return count > visible ? count - visible : 0;
+	return SDLPanels_HelpMaxScroll(HelpVisibleLineCount(), height, g_gui_font_size);
 }
 
 static RState	OpenHelpPanel( unsigned short *flags )
