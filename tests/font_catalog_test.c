@@ -21,7 +21,8 @@ static int fail(const char *message)
 int main(int argc, char **argv)
 {
     char root[] = "/tmp/ermreader-font-catalog.XXXXXX";
-    char linked_font[PATH_MAX], broken_font[PATH_MAX], directory_loop[PATH_MAX];
+    char linked_font[PATH_MAX] = {0}, broken_font[PATH_MAX] = {0};
+    char directory_loop[PATH_MAX] = {0}, missing_target[PATH_MAX] = {0};
     char *directory;
     const char *family, *path;
     int result = 1;
@@ -38,7 +39,9 @@ int main(int argc, char **argv)
         || snprintf(broken_font, sizeof(broken_font), "%s/broken.ttf", directory)
             >= (int)sizeof(broken_font)
         || snprintf(directory_loop, sizeof(directory_loop), "%s/loop", directory)
-            >= (int)sizeof(directory_loop)) {
+            >= (int)sizeof(directory_loop)
+        || snprintf(missing_target, sizeof(missing_target), "%s/missing-target.ttf", directory)
+            >= (int)sizeof(missing_target)) {
         fail("temporary path is too long");
         goto done;
     }
@@ -47,7 +50,7 @@ int main(int argc, char **argv)
         fail("could not create font-file symlink");
         goto done;
     }
-    if (symlink("/ermreader-font-catalog-test-missing.ttf", broken_font)) {
+    if (symlink("missing-target.ttf", broken_font)) {
         fail("could not create broken-font symlink");
         goto done;
     }
@@ -81,9 +84,9 @@ int main(int argc, char **argv)
 
 done:
     ermreader_font_catalog_scan(NULL);
-    unlink(directory_loop);
-    unlink(broken_font);
-    unlink(linked_font);
+    if (directory_loop[0]) unlink(directory_loop);
+    if (broken_font[0]) unlink(broken_font);
+    if (linked_font[0]) unlink(linked_font);
     rmdir(directory);
     return result;
 }
