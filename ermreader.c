@@ -656,11 +656,6 @@ static bool ParseReadingFontSetting(const char *line, char *value, size_t capaci
 	return true;
 }
 
-static bool ParseReadingFontSizeSetting(const char *line, int *value)
-{
-	return ParseBoundedIntegerSetting(line, "reading_font_size=", 8, 32, value);
-}
-
 static bool ParseBooleanSetting( const char *line, const char *key, bool *value )
 {
 	size_t n = strlen( key );
@@ -704,7 +699,7 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBoundedIntegerSetting(line, "toc_panel_width=", 20, 100, &rtd->toc_panel_width);
 		(void)ParseBoundedIntegerSetting(line, "help_panel_width=", 20, 100, &rtd->help_panel_width);
 		(void)ParseBoundedIntegerSetting(line, "gui_font_size=", 14, 30, &rtd->gui_font_size);
-		(void)ParseReadingFontSizeSetting(line, &rtd->reading_font_size);
+		(void)ParseBoundedIntegerSetting(line, "reading_font_size=", 8, 32, &rtd->reading_font_size);
 		(void)ParseReadingFontSetting(line, rtd->reading_font, sizeof(rtd->reading_font));
 	}
 	
