@@ -1,6 +1,9 @@
 /* Centered main-menu and options-panel rendering. */
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <stdint.h>
 #if defined(__has_include)
 # if __has_include(<SDL.h>)
 #  include <SDL.h>
@@ -101,6 +104,260 @@ static void PanelFooter(SDL_Surface *display, int gui_font_size, int x, int y,
 }
 
 
+typedef struct TOCNode { char *title; char *uri; int page; bool page_resolved; bool open; int n_children; struct TOCNode **children; } TOCNode;
+typedef struct { TOCNode *node; int depth; } TOCEntry;
+static TOCNode *g_toc; static TOCEntry *g_toc_entries; static int g_toc_count, g_toc_selection;
+
+static void	TOCFreeTree( TOCNode *node )
+{
+	int	i;
+	
+	if (!node)
+		return;
+	
+	for (i = 0; i < node->n_children; i++)		TOCFreeTree( node->children[i] );
+	free( node->children );
+	free( node->title );
+	free( node->uri );
+	free( node );
+	return;
+}
+
+static void	RebuildTOCFlat( void );
+
+void SDLPanels_TOCLoad(db_doc *doc)
+{
+	db_outline_item	*items = NULL;
+	TOCNode		**last = NULL;
+	int		n, i, maxlevel = 0;
+	
+	TOCFreeTree( g_toc );
+	g_toc = NULL;
+	/* Do not leave flattened entries pointing into the freed tree if a
+	 * subsequent allocation fails during this rebuild. */
+	RebuildTOCFlat();
+	n = db_outline_load( doc, &items );
+	g_toc = calloc( 1, sizeof( *g_toc ) );
+	if (!g_toc)
+	{
+		db_outline_free( items, n );
+		return;
+	}
+	g_toc->page = -1;
+	
+	for (i = 0; i < n; i++)
+		if (items[i].level > maxlevel)
+			maxlevel = items[i].level;
+	last = calloc( (size_t)maxlevel + 1, sizeof( *last ) );
+	if (!last)
+	{
+		db_outline_free( items, n );
+		return;
+	}
+	
+	/* the backend gives a flat list in document order with a depth: rebuild the tree */
+	for (i = 0; i < n; i++)
+	{
+		TOCNode	*node = calloc( 1, sizeof( *node ) ), *parent, **arr;
+		int	level = items[i].level;
+		
+		if (!node)
+			break;
+		/* Transfer the strings; the TOC tree owns them after this point. */
+		node->title = items[i].title;
+		items[i].title = NULL;
+		node->uri = items[i].uri;
+		items[i].uri = NULL;
+		node->page = -1;
+		node->page_resolved = false;
+		/* Start with a compact tree; Y resolves and opens the active path. */
+		node->open = false;
+		
+		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
+		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
+		if (!arr)
+		{
+			free( node->title );
+			free( node->uri );
+			free( node );
+			break;
+		}
+		parent->children = arr;
+		arr[parent->n_children++] = node;
+		last[level] = node;
+	}
+	
+	free( last );
+	db_outline_free( items, n );
+	g_toc_selection = 0;
+	RebuildTOCFlat();
+	return;
+}
+
+void SDLPanels_TOCEnsureLoaded(db_doc *doc)
+{
+	if (!g_toc)
+		SDLPanels_TOCLoad(doc);
+	return;
+}
+
+static int CollectVisible(TOCNode *node, int depth, TOCEntry **arr,
+	int *count, int *cap)
+{
+	int i;
+
+	for (i = 0; i < node->n_children; i++) {
+		TOCNode *child = node->children[i];
+
+		if (*count >= *cap) {
+			int new_cap;
+			TOCEntry *grown;
+
+			if (*cap > INT_MAX / 2)
+				return -1;
+			new_cap = *cap ? *cap * 2 : 32;
+			if ((size_t)new_cap > SIZE_MAX / sizeof(**arr))
+				return -1;
+			grown = realloc(*arr, (size_t)new_cap * sizeof(**arr));
+			if (!grown)
+				return -1;
+			*arr = grown;
+			*cap = new_cap;
+		}
+
+		(*arr)[*count].node = child;
+		(*arr)[*count].depth = depth;
+		(*count)++;
+		if (child->open && CollectVisible(child, depth + 1, arr, count, cap))
+			return -1;
+	}
+	return 0;
+}
+
+static void	RebuildTOCFlat( void )
+{
+	TOCEntry	*arr = NULL;
+	int		count = 0, cap = 0;
+	
+	free( g_toc_entries );
+	g_toc_entries = NULL;
+	g_toc_count = 0;
+	if (g_toc && CollectVisible(g_toc, 0, &arr, &count, &cap)) {
+		free(arr);
+		arr = NULL;
+		count = 0;
+	}
+	g_toc_entries = arr;
+	g_toc_count = count;
+	if (g_toc_selection >= g_toc_count)
+		g_toc_selection = g_toc_count ? g_toc_count - 1 : 0;
+	return;
+}
+
+static int ResolveTOCNodePage(db_doc *doc, TOCNode *node)
+{
+	if (!node)
+		return -1;
+	if (!node->page_resolved)
+	{
+		node->page = db_outline_resolve_page(doc, node->uri);
+		node->page_resolved = true;
+	}
+	return node->page;
+}
+
+/* Resolve destinations only when the user asks to find the current section.
+ * Each node caches both successful and failed resolutions for this layout. */
+static void FindTOCForPage(db_doc *doc, TOCNode *node, int page,
+	TOCNode **best, int *best_page, int *best_depth, int depth)
+{
+	int i;
+
+	for (i = 0; i < node->n_children; i++)
+	{
+		TOCNode *child = node->children[i];
+		int child_page = ResolveTOCNodePage(doc, child);
+
+		if (child_page >= 0 && child_page <= page
+			&& (child_page > *best_page
+				|| (child_page == *best_page && depth >= *best_depth)))
+		{
+			*best = child;
+			*best_page = child_page;
+			*best_depth = depth;
+		}
+		FindTOCForPage(doc, child, page, best, best_page, best_depth, depth + 1);
+	}
+}
+
+static int	OpenTOCPath( TOCNode *node, TOCNode *target )
+{
+	int i;
+
+	if (node == target)
+		return 1;
+	for (i = 0; i < node->n_children; i++)
+	{
+		if (OpenTOCPath(node->children[i], target))
+		{
+			node->open = true;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void CollapseTOCBranches(TOCNode *node)
+{
+	int i;
+	if (!node) return;
+	for (i = 0; i < node->n_children; i++) {
+		node->children[i]->open = false;
+		CollapseTOCBranches(node->children[i]);
+	}
+}
+
+/* Select the deepest outline entry at or before the current page. Later
+ * entries win when several destinations share a page. */
+void SDLPanels_TOCSyncToPage(db_doc *doc, int page)
+{
+	TOCNode *best = NULL;
+	int best_page = -1, best_depth = -1, i;
+
+	if (!g_toc || page < 0)
+		return;
+
+	CollapseTOCBranches(g_toc);
+	g_toc_selection = 0;
+	FindTOCForPage(doc, g_toc, page, &best, &best_page, &best_depth, 0);
+	if (!best)
+	{
+		RebuildTOCFlat();
+		return;
+	}
+
+	OpenTOCPath(g_toc, best);
+	RebuildTOCFlat();
+	for (i = 0; i < g_toc_count; i++)
+	{
+		if (g_toc_entries[i].node == best)
+		{
+			g_toc_selection = i;
+			return;
+		}
+	}
+}
+
+
+void SDLPanels_TOCClear(void){TOCFreeTree(g_toc);g_toc=NULL;free(g_toc_entries);g_toc_entries=NULL;g_toc_count=0;g_toc_selection=0;}
+int SDLPanels_TOCIsLoaded(void){return g_toc!=NULL;}
+int SDLPanels_TOCCount(void){return g_toc_count;}
+int SDLPanels_TOCSelection(void){return g_toc_selection;}
+void SDLPanels_TOCReset(void){CollapseTOCBranches(g_toc);g_toc_selection=0;RebuildTOCFlat();}
+int SDLPanels_TOCStepSelection(int d){int old=g_toc_selection;if(g_toc_count<=0)return 0;if(d>0&&g_toc_selection<g_toc_count-1)g_toc_selection++;else if(d<0&&g_toc_selection>0)g_toc_selection--;return old!=g_toc_selection;}
+int SDLPanels_TOCHierarchy(int d){TOCNode*n;int i,j,changed=0;if(!d||g_toc_count<=0)return 0;n=g_toc_entries[g_toc_selection].node;if(d>0&&n->n_children>0&&!n->open){n->open=true;RebuildTOCFlat();return 1;}if(d<0){if(n->n_children>0&&n->open){n->open=false;RebuildTOCFlat();return 1;}for(i=0;i<g_toc_count&&!changed;i++)for(j=0;j<g_toc_entries[i].node->n_children;j++)if(g_toc_entries[i].node->children[j]==n){if(i!=g_toc_selection){g_toc_selection=i;changed=1;}break;}}return changed;}
+int SDLPanels_TOCSelectedPage(db_doc*d){if(!d||g_toc_count<=0)return -1;return ResolveTOCNodePage(d,g_toc_entries[g_toc_selection].node);}
+
 /* Navigation state belongs to the panel subsystem; the reader supplies
  * input events and remains responsible for the actions those selections trigger. */
 static int g_menu_selection;
@@ -173,55 +430,14 @@ void SDLPanels_HelpStepSelection(int direction, int count, int height,
 }
 
 
-void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_width,
-	const SDLPanels_TOCRow *rows, int count, int selection)
-{
-	SDL_Rect panel;
-	int extent = display->w * panel_width / 100;
-	int pad = PanelScale(8, gui_font_size);
-	int x = pad, y = pad, line_h = PanelScale(27, gui_font_size);
-	int visual_h = (line_h * 4 + 2) / 3;
-	int footer_h = PanelScale(40, gui_font_size);
-	int max_lines, start = 0, i, indent_step = PanelScale(21, gui_font_size);
-	const char *footer = "A: go  Y: find  B: back  L1/R1: width";
-	panel.x = 0; panel.y = 0; panel.w = extent; panel.h = display->h;
-	PanelFill(display, &panel, 0x30, 0x30, 0x30);
-	PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
-		line_h, 21, "Table of Contents", 0xE8, 0xE8, 0xE8);
-	y += PanelScale(36, gui_font_size);
-	if (visual_h < line_h) visual_h = line_h;
-	max_lines = (display->h - footer_h - y) / visual_h;
-	if (max_lines < 0) max_lines = 0;
-	if (count <= 0) {
-		PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
-			line_h, 21, "No table of contents", 0xB8, 0xB8, 0xB8);
-	} else {
-		if (count > max_lines) {
-			start = selection - (max_lines * 2 / 3);
-			if (start < 0) start = 0;
-			if (start + max_lines > count) start = count - max_lines;
-		}
-		for (i = start; i < count && i < start + max_lines; i++) {
-			char row[1024];
-			int indent = x + rows[i].depth * indent_step;
-			int text_w = extent - indent - PanelScale(10, gui_font_size);
-			int row_y = y + (i - start) * line_h;
-			if (text_w < 8) text_w = 8;
-			snprintf(row, sizeof(row), "%s    %s",
-				rows[i].expandable ? (rows[i].expanded ? "-" : "+") : "",
-				rows[i].title ? rows[i].title : "");
-			if (i == selection)
-				PanelQueueTextWithRowHighlight(display, gui_font_size,
-					indent + 2, row_y, text_w, line_h, 21, row,
-					0xFF, 0xFF, 0x00, 0, extent, visual_h,
-					SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
-			else
-				PanelDrawUtf8(display, gui_font_size, indent + 2,
-					row_y, text_w, line_h, 21, row, 0xB8, 0xB8, 0xB8);
-		}
-	}
-	PanelFooter(display, gui_font_size, x,
-		display->h - PanelScale(36, gui_font_size), extent - 2 * pad, footer);
+void SDLPanels_RenderTOC(SDL_Surface*d,int fs,int width){
+ SDL_Rect panel;int extent=d->w*width/100,pad=PanelScale(8,fs),x=pad,y=pad,lh=PanelScale(27,fs),vh=(lh*4+2)/3,fh=PanelScale(40,fs),max,start=0,i,indent_step=PanelScale(21,fs);
+ const char*footer="A: go  Y: find  B: back  L1/R1: width";panel=(SDL_Rect){0,0,extent,d->h};PanelFill(d,&panel,0x30,0x30,0x30);
+ PanelDrawUtf8(d,fs,x,y,extent-2*pad,lh,21,"Table of Contents",0xE8,0xE8,0xE8);y+=PanelScale(36,fs);if(vh<lh)vh=lh;max=(d->h-fh-y)/vh;if(max<0)max=0;
+ if(g_toc_count<=0)PanelDrawUtf8(d,fs,x,y,extent-2*pad,lh,21,"No table of contents",0xB8,0xB8,0xB8);
+ else{if(g_toc_count>max){start=g_toc_selection-(max*2/3);if(start<0)start=0;if(start+max>g_toc_count)start=g_toc_count-max;}
+ for(i=start;i<g_toc_count&&i<start+max;i++){TOCNode*n=g_toc_entries[i].node;char row[1024];int indent=x+g_toc_entries[i].depth*indent_step,tw=extent-indent-PanelScale(10,fs),ry=y+(i-start)*lh;if(tw<8)tw=8;snprintf(row,sizeof(row),"%s    %s",n->n_children>0?(n->open?"-":"+"):"",n->title?n->title:"");if(i==g_toc_selection)PanelQueueTextWithRowHighlight(d,fs,indent+2,ry,tw,lh,21,row,0xFF,0xFF,0,0,extent,vh,SDL_MapRGBA(d->format,0x2E,0x2E,0x5E,0xFF));else PanelDrawUtf8(d,fs,indent+2,ry,tw,lh,21,row,0xB8,0xB8,0xB8);}}
+ PanelFooter(d,fs,x,d->h-PanelScale(36,fs),extent-2*pad,footer);
 }
 
 void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_width,

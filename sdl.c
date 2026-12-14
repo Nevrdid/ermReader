@@ -72,28 +72,7 @@ static RState g_help_return_state = NORMAL;
 static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 static void FreeContinuousRasterCache(void);
 
-typedef struct TOCNode
-{
-	char	*title;
-	char	*uri;
-	int	page;
-	bool	page_resolved;
-	bool	open;
-	int	n_children;
-	struct TOCNode	**children;
-	
-}	TOCNode;
-
-typedef struct
-{
-	TOCNode	*node;
-	int	depth;
-	
-}	TOCEntry;
-
-static TOCNode	*g_toc = NULL;
-static TOCEntry	*g_toc_entries = NULL;
-static int	g_toc_count = 0, g_toc_sel = 0;
+static bool	g_toc_active = false;
 static bool	g_toc_active = false;
 
 /* Tap the reader hotkey for the TOC; hold it for reader shortcuts. */
@@ -376,245 +355,6 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 
 
 
-static void	FreeTOC( TOCNode *node )
-{
-	int	i;
-	
-	if (!node)
-		return;
-	
-	for (i = 0; i < node->n_children; i++)		FreeTOC( node->children[i] );
-	free( node->children );
-	free( node->title );
-	free( node->uri );
-	free( node );
-	return;
-}
-
-static void	RebuildTOCFlat( void );
-
-static void	BuildTOC( ErmReader_RTD *rtd )
-{
-	db_outline_item	*items = NULL;
-	TOCNode		**last = NULL;
-	int		n, i, maxlevel = 0;
-	
-	FreeTOC( g_toc );
-	g_toc = NULL;
-	/* Do not leave flattened entries pointing into the freed tree if a
-	 * subsequent allocation fails during this rebuild. */
-	RebuildTOCFlat();
-	n = db_outline_load( rtd->doc->doc, &items );
-	g_toc = calloc( 1, sizeof( *g_toc ) );
-	if (!g_toc)
-	{
-		db_outline_free( items, n );
-		return;
-	}
-	g_toc->page = -1;
-	
-	for (i = 0; i < n; i++)
-		if (items[i].level > maxlevel)
-			maxlevel = items[i].level;
-	last = calloc( (size_t)maxlevel + 1, sizeof( *last ) );
-	if (!last)
-	{
-		db_outline_free( items, n );
-		return;
-	}
-	
-	/* the backend gives a flat list in document order with a depth: rebuild the tree */
-	for (i = 0; i < n; i++)
-	{
-		TOCNode	*node = calloc( 1, sizeof( *node ) ), *parent, **arr;
-		int	level = items[i].level;
-		
-		if (!node)
-			break;
-		/* Transfer the strings; the TOC tree owns them after this point. */
-		node->title = items[i].title;
-		items[i].title = NULL;
-		node->uri = items[i].uri;
-		items[i].uri = NULL;
-		node->page = -1;
-		node->page_resolved = false;
-		/* Start with a compact tree; Y resolves and opens the active path. */
-		node->open = false;
-		
-		parent = (level > 0 && last[level - 1]) ? last[level - 1] : g_toc;
-		arr = realloc( parent->children, (parent->n_children + 1) * sizeof( *arr ) );
-		if (!arr)
-		{
-			free( node->title );
-			free( node->uri );
-			free( node );
-			break;
-		}
-		parent->children = arr;
-		arr[parent->n_children++] = node;
-		last[level] = node;
-	}
-	
-	free( last );
-	db_outline_free( items, n );
-	g_toc_sel = 0;
-	RebuildTOCFlat();
-	return;
-}
-
-static void	EnsureTOC( ErmReader_RTD *rtd )
-{
-	if (!g_toc)
-		BuildTOC( rtd );
-	return;
-}
-
-static int CollectVisible(TOCNode *node, int depth, TOCEntry **arr,
-	int *count, int *cap)
-{
-	int i;
-
-	for (i = 0; i < node->n_children; i++) {
-		TOCNode *child = node->children[i];
-
-		if (*count >= *cap) {
-			int new_cap;
-			TOCEntry *grown;
-
-			if (*cap > INT_MAX / 2)
-				return -1;
-			new_cap = *cap ? *cap * 2 : 32;
-			if ((size_t)new_cap > SIZE_MAX / sizeof(**arr))
-				return -1;
-			grown = realloc(*arr, (size_t)new_cap * sizeof(**arr));
-			if (!grown)
-				return -1;
-			*arr = grown;
-			*cap = new_cap;
-		}
-
-		(*arr)[*count].node = child;
-		(*arr)[*count].depth = depth;
-		(*count)++;
-		if (child->open && CollectVisible(child, depth + 1, arr, count, cap))
-			return -1;
-	}
-	return 0;
-}
-
-static void	RebuildTOCFlat( void )
-{
-	TOCEntry	*arr = NULL;
-	int		count = 0, cap = 0;
-	
-	free( g_toc_entries );
-	g_toc_entries = NULL;
-	g_toc_count = 0;
-	if (g_toc && CollectVisible(g_toc, 0, &arr, &count, &cap)) {
-		free(arr);
-		arr = NULL;
-		count = 0;
-	}
-	g_toc_entries = arr;
-	g_toc_count = count;
-	if (g_toc_sel >= g_toc_count)
-		g_toc_sel = g_toc_count ? g_toc_count - 1 : 0;
-	return;
-}
-
-static int ResolveTOCNodePage(ErmReader_RTD *rtd, TOCNode *node)
-{
-	if (!node)
-		return -1;
-	if (!node->page_resolved)
-	{
-		node->page = db_outline_resolve_page(rtd->doc->doc, node->uri);
-		node->page_resolved = true;
-	}
-	return node->page;
-}
-
-/* Resolve destinations only when the user asks to find the current section.
- * Each node caches both successful and failed resolutions for this layout. */
-static void	FindTOCForPage(ErmReader_RTD *rtd, TOCNode *node, int page,
-	TOCNode **best, int *best_page, int *best_depth, int depth)
-{
-	int i;
-
-	for (i = 0; i < node->n_children; i++)
-	{
-		TOCNode *child = node->children[i];
-		int child_page = ResolveTOCNodePage(rtd, child);
-
-		if (child_page >= 0 && child_page <= page
-			&& (child_page > *best_page
-				|| (child_page == *best_page && depth >= *best_depth)))
-		{
-			*best = child;
-			*best_page = child_page;
-			*best_depth = depth;
-		}
-		FindTOCForPage(rtd, child, page, best, best_page, best_depth, depth + 1);
-	}
-}
-
-static int	OpenTOCPath( TOCNode *node, TOCNode *target )
-{
-	int i;
-
-	if (node == target)
-		return 1;
-	for (i = 0; i < node->n_children; i++)
-	{
-		if (OpenTOCPath(node->children[i], target))
-		{
-			node->open = true;
-			return 1;
-		}
-	}
-	return 0;
-}
-
-static void CollapseTOCBranches(TOCNode *node)
-{
-	int i;
-	if (!node) return;
-	for (i = 0; i < node->n_children; i++) {
-		node->children[i]->open = false;
-		CollapseTOCBranches(node->children[i]);
-	}
-}
-
-/* Select the deepest outline entry at or before the current page. Later
- * entries win when several destinations share a page. */
-static void	SyncTOCToPage(ErmReader_RTD *rtd, int page)
-{
-	TOCNode *best = NULL;
-	int best_page = -1, best_depth = -1, i;
-
-	if (!g_toc || page < 0)
-		return;
-
-	CollapseTOCBranches(g_toc);
-	g_toc_sel = 0;
-	FindTOCForPage(rtd, g_toc, page, &best, &best_page, &best_depth, 0);
-	if (!best)
-	{
-		RebuildTOCFlat();
-		return;
-	}
-
-	OpenTOCPath(g_toc, best);
-	RebuildTOCFlat();
-	for (i = 0; i < g_toc_count; i++)
-	{
-		if (g_toc_entries[i].node == best)
-		{
-			g_toc_sel = i;
-			return;
-		}
-	}
-}
 
 static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsigned short *flags)
 {
@@ -627,62 +367,8 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 	*flags |= FLAG_OVERLAY;
 }
 
-static void RenderTOCContent(SDL_Surface *display, int panel_width)
-{
-	SDLPanels_TOCRow *rows = NULL;
-	int i;
-	if (!g_toc_active) return;
-	if (g_toc_count > 0) {
-		rows = calloc((size_t)g_toc_count, sizeof(*rows));
-		if (!rows) return;
-		for (i = 0; i < g_toc_count; i++) {
-			TOCNode *node = g_toc_entries[i].node;
-			rows[i].title = node->title ? node->title : "";
-			rows[i].depth = g_toc_entries[i].depth;
-			rows[i].expandable = node->n_children > 0;
-			rows[i].expanded = node->open;
-		}
-	}
-	SDLPanels_RenderTOC(display, g_gui_font_size, panel_width,
-		rows, g_toc_count, g_toc_sel);
-	free(rows);
-}
-
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
-{
-	if (g_toc_active)
-		RenderTOCContent(display, rtd->toc_panel_width);
-}
-
-static int	FindParentIndex( TOCNode *target )
-{
-	int	i, j;
-	
-	for (i = 0; i < g_toc_count; i++)
-		for (j = 0; j < g_toc_entries[i].node->n_children; j++)
-			if (g_toc_entries[i].node->children[j] == target)
-				return i;
-	
-	return -1;
-}
-
-static int	TOCGoToPage( ErmReader_RTD *rtd, TOCNode *node, unsigned short *flags )
-{
-	ErmReader_Document	*doc;
-	
-	if (!node)
-		return 0;
-	
-	doc = rtd->doc;
-	if (ResolveTOCNodePage(rtd, node) < 0)
-		return 0;
-	if (ErmReader_GotoPage( doc, node->page, true ))
-	{
-		*flags |= FLAG_RENDER;
-		return 1;
-	}
-	return 0;
-}
+{ if(g_toc_active) SDLPanels_RenderTOC(display,g_gui_font_size,rtd->toc_panel_width); }
 
 static void	ListNavStop( void )
 {
@@ -796,16 +482,6 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 	}
 }
 
-static void	TOCStepSel( int dir )
-{
-	if (g_toc_count <= 0)
-		return;
-	if (dir > 0 && g_toc_sel < g_toc_count - 1)
-		g_toc_sel++;
-	else if (dir < 0 && g_toc_sel > 0)
-		g_toc_sel--;
-}
-
 
 /* Input has already been rotated into logical overlay coordinates. */
 static int TOCSelectDirection(Uint8 button)
@@ -833,18 +509,16 @@ static void TOCListNavStart(Uint8 button, int dir)
 static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
 	int dir;
-	TOCNode *n;
-	switch (button)
+		switch (button)
 	{
 		case SDL_CONTROLLER_BUTTON_B:
 		case SDL_CONTROLLER_BUTTON_START:
 			ListNavStop(); g_toc_active = false; *flags |= FLAG_OVERLAY; return NORMAL;
 		case SDL_CONTROLLER_BUTTON_A:
-			if (g_toc_count > 0 && TOCGoToPage(rtd, g_toc_entries[g_toc_sel].node, flags))
-			{ ListNavStop(); g_toc_active = false; return NORMAL; }
+			if(SDLPanels_TOCCount()>0){int page=SDLPanels_TOCSelectedPage(rtd->doc->doc);if(page>=0&&ErmReader_GotoPage(rtd->doc,page,true)){*flags|=FLAG_RENDER;ListNavStop();g_toc_active=false;return NORMAL;}}
 			break;
 		case SDL_CONTROLLER_BUTTON_Y:
-			SyncTOCToPage(rtd, rtd->doc->page_cur);
+			SDLPanels_TOCSyncToPage(rtd->doc->doc,rtd->doc->page_cur);
 			*flags |= FLAG_OVERLAY;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
@@ -857,9 +531,9 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			dir = TOCSelectDirection(button);
 			if (dir)
 			{
-				int old_sel = g_toc_sel;
-				TOCStepSel(dir);
-				if (g_toc_sel != old_sel)
+				int old_sel = SDLPanels_TOCSelection();
+				SDLPanels_TOCStepSelection(dir);
+				if (SDLPanels_TOCSelection() != old_sel)
 				{
 					TOCListNavStart(button, dir);
 					*flags |= FLAG_OVERLAY;
@@ -869,39 +543,7 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 				break;
 			}
 			dir = TOCHierarchyDirection(button);
-			if (dir && g_toc_count > 0)
-			{
-				int changed = 0;
-				n = g_toc_entries[g_toc_sel].node;
-				if (dir > 0 && n->n_children > 0 && !n->open)
-				{
-					n->open = true;
-					RebuildTOCFlat();
-					changed = 1;
-				}
-				else if (dir < 0)
-				{
-					if (n->n_children > 0 && n->open)
-					{
-						n->open = false;
-						RebuildTOCFlat();
-						changed = 1;
-					}
-					else
-					{
-						int idx = FindParentIndex(n);
-						if (idx >= 0 && idx != g_toc_sel)
-						{
-							g_toc_sel = idx;
-							changed = 1;
-						}
-					}
-				}
-				/* A leaf or an already-open node has no hierarchy action.
-				 * Avoid needlessly re-running the cached text composition. */
-				if (changed)
-					*flags |= FLAG_OVERLAY;
-			}
+			if(dir && SDLPanels_TOCHierarchy(dir)) *flags |= FLAG_OVERLAY;
 			break;
 	}
 	return TOC;
@@ -2017,9 +1659,9 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 
 		/* Reflowable destinations change page number after pagination changes.
 		 * Rebuild only an already-created TOC and preserve its visibility. */
-		if (g_toc) {
+		if (SDLPanels_TOCIsLoaded()) {
 			bool was = g_toc_active;
-			BuildTOC(rtd);
+			SDLPanels_TOCLoad(rtd->doc->doc);
 			g_toc_active = was;
 		}
 	}
@@ -2428,10 +2070,8 @@ static RState	OpenTOCPanel( ErmReader_RTD *rtd, unsigned short *flags )
 	}
 	
 	g_help_active = false;
-	EnsureTOC( rtd );
-	CollapseTOCBranches(g_toc);
-	g_toc_sel = 0;
-	RebuildTOCFlat();
+	SDLPanels_TOCEnsureLoaded(rtd->doc->doc);
+	SDLPanels_TOCReset();
 	g_toc_active = true;
 	*flags |= FLAG_OVERLAY;
 	return TOC;
@@ -2611,12 +2251,7 @@ static void ShutdownReaderSession(void)
 {
 	SDLUI_Shutdown();
 
-	free(g_toc_entries);
-	g_toc_entries = NULL;
-	g_toc_count = 0;
-	FreeTOC(g_toc);
-	g_toc = NULL;
-	g_toc_sel = 0;
+	SDLPanels_TOCClear();
 
 	InvalidateContinuousGeometry();
 	FreeContinuousRasterCache();
@@ -2777,7 +2412,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			}
 			else if (g_state == TOC)
 			{
-				TOCStepSel(g_list_nav_dir);
+				SDLPanels_TOCStepSelection(g_list_nav_dir);
 				flags |= FLAG_OVERLAY;
 			}
 			else if (g_state == HELP)

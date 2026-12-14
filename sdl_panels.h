@@ -2,22 +2,26 @@
 #define SDL_PANELS_H
 
 #include <SDL.h>
+#include "document_backend.h"
 #include "ermreader.h"
-
-typedef struct {
-	const char *title;
-	int depth;
-	int expandable;
-	int expanded;
-} SDLPanels_TOCRow;
 
 typedef struct {
 	const char *text;
 	int section;
 } SDLPanels_HelpRow;
 
-void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_width,
-	const SDLPanels_TOCRow *rows, int count, int selection);
+void SDLPanels_RenderTOC(SDL_Surface *, int, int);
+void SDLPanels_TOCLoad(db_doc *);
+void SDLPanels_TOCEnsureLoaded(db_doc *);
+void SDLPanels_TOCClear(void);
+int SDLPanels_TOCIsLoaded(void);
+int SDLPanels_TOCCount(void);
+int SDLPanels_TOCSelection(void);
+void SDLPanels_TOCReset(void);
+int SDLPanels_TOCStepSelection(int);
+int SDLPanels_TOCHierarchy(int);
+void SDLPanels_TOCSyncToPage(db_doc *, int);
+int SDLPanels_TOCSelectedPage(db_doc *);
 void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_width,
 	const SDLPanels_HelpRow *rows, int count, int selection, int scroll);
 
