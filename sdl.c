@@ -167,6 +167,42 @@ static int GuiScale(int value)
 	return (value * size + 10) / 21;
 }
 
+/* Estimate a single-line UI string's width in MuPDF CSS pixels.
+ * The footer hints are ASCII; use proportional weights rather than a
+ * screen-width breakpoint so the font changes only when the actual label
+ * needs more room. */
+static int EstimateUITextWidth(const char *text, int font_size)
+{
+	const unsigned char *p = (const unsigned char *)text;
+	int width = 0;
+
+	for (; p && *p; p++)
+	{
+		int units = 55;
+		if (*p == ' ') units = 28;
+		else if (strchr("ilI.,:;!'|", *p)) units = 25;
+		else if (strchr("mwMW@%&", *p)) units = 85;
+		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p)) units = 65;
+		width += (font_size * units + 99) / 100;
+	}
+	return width;
+}
+
+static int FitUITextFontSize(const char *text, int available_width,
+	int preferred_size, int minimum_size)
+{
+	int estimated_width, fitted_size;
+	if (!text || available_width <= 0 || preferred_size <= 0)
+		return preferred_size;
+	estimated_width = EstimateUITextWidth(text, preferred_size);
+	if (estimated_width <= available_width)
+		return preferred_size;
+	fitted_size = preferred_size * available_width / estimated_width;
+	if (fitted_size < minimum_size) fitted_size = minimum_size;
+	return fitted_size;
+}
+
+
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
@@ -297,10 +333,6 @@ static int g_pending_ui_text_capacity;
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b);
 static void FlushUIText(SDL_Surface *display, db_doc *doc);
-static void DrawStringBitmap(SDL_Surface *display, int x, int y,
-	const char *str, Uint32 color);
-static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
-	int line_h, const char *utf8, Uint8 r, Uint8 g, Uint8 b);
 
 /* Combined-spread geometry: offsets are device pixels from the spread's
  * leading top-left corner, allowing either page to move across the viewport. */
@@ -443,207 +475,6 @@ static void	Present( bool content_dirty, bool overlay_dirty )
 	SDL_RenderPresent(g_renderer);
 }
 
-// Simple 5x7 bitmap font for basic ASCII characters (32-126)
-// Each character is represented by 7 bytes, one per row
-static const unsigned char bitmap_font[][7] = {
-	{0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // 32: space
-	{0x04,0x04,0x04,0x04,0x00,0x04,0x00}, // 33: !
-	{0x0A,0x0A,0x00,0x00,0x00,0x00,0x00}, // 34: "
-	{0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00}, // 35: #
-	{0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, // 36: $
-	{0x18,0x19,0x02,0x04,0x08,0x13,0x03}, // 37: %
-	{0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, // 38: &
-	{0x04,0x04,0x00,0x00,0x00,0x00,0x00}, // 39: '
-	{0x02,0x04,0x08,0x08,0x08,0x04,0x02}, // 40: (
-	{0x08,0x04,0x02,0x02,0x02,0x04,0x08}, // 41: )
-	{0x00,0x04,0x15,0x0E,0x15,0x04,0x00}, // 42: *
-	{0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, // 43: +
-	{0x00,0x00,0x00,0x00,0x04,0x04,0x08}, // 44: ,
-	{0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, // 45: -
-	{0x00,0x00,0x00,0x00,0x00,0x04,0x00}, // 46: .
-	{0x01,0x02,0x04,0x08,0x10,0x00,0x00}, // 47: /
-	{0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, // 48: 0
-	{0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, // 49: 1
-	{0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, // 50: 2
-	{0x0E,0x11,0x01,0x06,0x01,0x11,0x0E}, // 51: 3
-	{0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, // 52: 4
-	{0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, // 53: 5
-	{0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, // 54: 6
-	{0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, // 55: 7
-	{0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, // 56: 8
-	{0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, // 57: 9
-	{0x00,0x04,0x00,0x00,0x04,0x00,0x00}, // 58: :
-	{0x00,0x04,0x00,0x00,0x04,0x04,0x08}, // 59: ;
-	{0x02,0x04,0x08,0x10,0x08,0x04,0x02}, // 60: <
-	{0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, // 61: =
-	{0x08,0x04,0x02,0x01,0x02,0x04,0x08}, // 62: >
-	{0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, // 63: ?
-	{0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, // 64: @	{0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // 65: A	{0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // 66: B	{0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // 67: C
-	{0x1E,0x11,0x11,0x11,0x11,0x11,0x1E}, // 68: D
-	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // 69: E
-	{0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // 70: F
-	{0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, // 71: G
-	{0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, // 72: H
-	{0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, // 73: I
-	{0x07,0x02,0x02,0x02,0x02,0x12,0x0C}, // 74: J
-	{0x11,0x12,0x14,0x18,0x14,0x12,0x11}, // 75: K
-	{0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, // 76: L
-	{0x11,0x1B,0x15,0x11,0x11,0x11,0x11}, // 77: M
-	{0x11,0x19,0x15,0x13,0x11,0x11,0x11}, // 78: N
-	{0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, // 79: O
-	{0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, // 80: P
-	{0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, // 81: Q
-	{0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, // 82: R
-	{0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E}, // 83: S
-	{0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, // 84: T
-	{0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, // 85: U
-	{0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, // 86: V
-	{0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, // 87: W
-	{0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, // 88: X
-	{0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, // 89: Y
-	{0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, // 90: Z
-	{0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, // 91: [
-	{0x10,0x08,0x04,0x02,0x01,0x00,0x00}, // 92: backslash
-	{0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, // 93: ]
-	{0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, // 94: ^
-	{0x00,0x00,0x00,0x00,0x00,0x00,0x1F}, // 95: _
-	{0x08,0x04,0x00,0x00,0x00,0x00,0x00}, // 96: `
-	{0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F}, // 97: a
-	{0x10,0x10,0x16,0x19,0x11,0x11,0x1E}, // 98: b
-	{0x00,0x00,0x0E,0x10,0x10,0x11,0x0E}, // 99: c
-	{0x01,0x01,0x0D,0x13,0x11,0x11,0x0F}, // 100: d
-	{0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E}, // 101: e
-	{0x06,0x09,0x08,0x1C,0x08,0x08,0x08}, // 102: f
-	{0x00,0x0F,0x11,0x11,0x0F,0x01,0x0E}, // 103: g
-	{0x10,0x10,0x16,0x19,0x11,0x11,0x11}, // 104: h
-	{0x04,0x00,0x0C,0x04,0x04,0x04,0x0E}, // 105: i
-	{0x02,0x00,0x06,0x02,0x02,0x12,0x0C}, // 106: j
-	{0x10,0x10,0x12,0x14,0x18,0x14,0x12}, // 107: k
-	{0x0C,0x04,0x04,0x04,0x04,0x04,0x0E}, // 108: l
-	{0x00,0x00,0x1A,0x15,0x15,0x11,0x11}, // 109: m
-	{0x00,0x00,0x16,0x19,0x11,0x11,0x11}, // 110: n
-	{0x00,0x00,0x0E,0x11,0x11,0x11,0x0E}, // 111: o
-	{0x00,0x00,0x1E,0x11,0x1E,0x10,0x10}, // 112: p
-	{0x00,0x00,0x0D,0x13,0x0F,0x01,0x01}, // 113: q
-	{0x00,0x00,0x16,0x19,0x10,0x10,0x10}, // 114: r
-	{0x00,0x00,0x0E,0x10,0x0E,0x01,0x1E}, // 115: s
-	{0x08,0x08,0x1C,0x08,0x08,0x09,0x06}, // 116: t
-	{0x00,0x00,0x11,0x11,0x11,0x13,0x0D}, // 117: u
-	{0x00,0x00,0x11,0x11,0x11,0x0A,0x04}, // 118: v
-	{0x00,0x00,0x11,0x11,0x15,0x15,0x0A}, // 119: w
-	{0x00,0x00,0x11,0x0A,0x04,0x0A,0x11}, // 120: x
-	{0x00,0x00,0x11,0x11,0x0F,0x01,0x0E}, // 121: y
-	{0x00,0x00,0x1F,0x02,0x04,0x08,0x1F}, // 122: z
-	{0x06,0x08,0x08,0x10,0x08,0x08,0x06}, // 123: {
-	{0x04,0x04,0x04,0x00,0x04,0x04,0x04}, // 124: |
-	{0x0C,0x02,0x02,0x01,0x02,0x02,0x0C}, // 125: }
-	{0x00,0x08,0x15,0x02,0x00,0x00,0x00}  // 126: ~
-};
-
-
-// Emergency ASCII-only fallback, used only if MuPDF's UI text render fails.
-static void DrawCharBitmap(SDL_Surface *display, int x, int y, char c, Uint32 color)
-{
-	SDL_Rect pixel;
-	int row, col;
-	unsigned char bits;
-
-	if (c < 32 || c > 126)
-		return;
-	const unsigned char *char_bitmap = bitmap_font[c - 32];
-	pixel.w = 2;
-	pixel.h = 2;
-	for (row = 0; row < 7; row++) {
-		bits = char_bitmap[row];
-		for (col = 0; col < 5; col++) {
-			if (bits & (1 << (4 - col))) {
-				pixel.x = x + col * 2;
-				pixel.y = y + row * 2;
-				SDL_FillRect(display, &pixel, color);
-			}
-		}
-	}
-}
-
-static void DrawStringBitmap(SDL_Surface *display, int x, int y,
-	const char *str, Uint32 color)
-{
-	int i;
-	for (i = 0; str && str[i] != '\0'; i++)
-		DrawCharBitmap(display, x + i * 12, y, str[i], color);
-}
-
-static void DrawUtf8Bitmap(SDL_Surface *display, int x, int y, int max_w,
-	int line_h, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
-{
-	const unsigned char *p = (const unsigned char *)utf8;
-	char buf[256];
-	int max_chars, n = 0;
-
-	if (!utf8 || !*utf8 || max_w < 12 || line_h < 8)
-		return;
-	max_chars = max_w / 12;
-	if (max_chars > (int)sizeof(buf) - 1)
-		max_chars = (int)sizeof(buf) - 1;
-	while (*p && n < max_chars) {
-		if (*p < 0x80) {
-			buf[n++] = (*p >= 32 && *p < 127) ? (char)*p : ' ';
-			p++;
-		} else {
-			buf[n++] = '?';
-			p++;
-			while ((*p & 0xC0) == 0x80)
-				p++;
-		}
-	}
-	if (*p && n >= 3)
-		buf[n-1] = buf[n-2] = buf[n-3] = '.';
-	buf[n] = 0;
-	DrawStringBitmap(display, x, y, buf,
-		SDL_MapRGB(display->format, r, g, b));
-}
-
-/* Estimate a single-line UI string's width in MuPDF CSS pixels.
- * The footer hints are ASCII; use proportional weights rather than a
- * screen-width breakpoint so the font changes only when the actual label
- * needs more room. */
-static int EstimateUITextWidth(const char *text, int font_size)
-{
-	const unsigned char *p = (const unsigned char *)text;
-	int width = 0;
-
-	for (; p && *p; p++)
-	{
-		int units = 55; /* typical sans-serif glyph: 0.55em */
-		if (*p == ' ')
-			units = 28;
-		else if (strchr("ilI.,:;!'|", *p))
-			units = 25;
-		else if (strchr("mwMW@%&", *p))
-			units = 85;
-		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p))
-			units = 65;
-		width += (font_size * units + 99) / 100;
-	}
-	return width;
-}
-
-static int FitUITextFontSize(const char *text, int available_width,
-	int preferred_size, int minimum_size)
-{
-	int estimated_width, fitted_size;
-
-	if (!text || available_width <= 0 || preferred_size <= 0)
-		return preferred_size;
-	estimated_width = EstimateUITextWidth(text, preferred_size);
-	if (estimated_width <= available_width)
-		return preferred_size;
-	fitted_size = preferred_size * available_width / estimated_width;
-	if (fitted_size < minimum_size)
-		fitted_size = minimum_size;
-	return fitted_size;
-}
-
 static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b)
 {
@@ -666,10 +497,8 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 	if (max_width <= 0 || line_height <= 0)
 		return;
 	copy = strdup(text);
-	if (!copy) {
-		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
+	if (!copy)
 		return;
-	}
 	if (g_pending_ui_text_count == g_pending_ui_text_capacity) {
 		int capacity = g_pending_ui_text_capacity
 			? g_pending_ui_text_capacity * 2 : 32;
@@ -677,7 +506,6 @@ static void QueueUIText(SDL_Surface *display, int x, int y, int max_width,
 			(size_t)capacity * sizeof(*grown));
 		if (!grown) {
 			free(copy);
-			DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
 			return;
 		}
 		g_pending_ui_text = grown;
@@ -742,14 +570,12 @@ static void QueueUITextWithRowHighlight(SDL_Surface *display, int x, int y,
 		pending->highlight_height = highlight_height;
 		pending->highlight_color = highlight_color;
 	} else if (display && highlight_width > 0 && highlight_height > 0) {
-		/* QueueUIText already used the bitmap fallback. Redraw it over the
-		 * highlight so the fallback preserves the same text-on-top layering. */
+		/* Preserve the selected-row background if the text queue cannot grow. */
 		SDL_Rect box = {
 			highlight_x, (y * 4 + 2) / 3,
 			highlight_width, highlight_height
 		};
 		SDL_FillRect(display, &box, highlight_color);
-		DrawUtf8Bitmap(display, x, y, max_width, line_height, text, r, g, b);
 	}
 }
 
@@ -958,9 +784,6 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 					};
 					SDL_FillRect(display, &box, pending->highlight_color);
 				}
-				DrawUtf8Bitmap(display, pending->item.x, pending->item.y,
-					pending->item.max_width, pending->item.line_height,
-					pending->item.text, pending->item.r, pending->item.g, pending->item.b);
 			}
 		}
 	}
@@ -979,8 +802,25 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 }
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
-	/* Fixed ASCII labels and error messages use the allocation-free bitmap path. */
-	DrawStringBitmap(display, x, y, str, color);
+	SDL_Rect pixel_clip, css_clip;
+	Uint8 r, g, b;
+	int css_y, css_line_height, css_font_size;
+
+	if (!display || !str || !*str || x < 0 || x >= display->w)
+		return;
+	SDL_GetRGB(color, display->format, &r, &g, &b);
+	SDL_GetClipRect(display, &pixel_clip);
+	/* QueueUIText uses CSS-space Y coordinates; scale the active SDL clip too. */
+	css_clip = pixel_clip;
+	css_clip.y = (pixel_clip.y * 3 + 2) / 4;
+	css_clip.h = (pixel_clip.h * 3 + 2) / 4;
+	SDL_SetClipRect(display, &css_clip);
+	css_y = (y * 3 + 2) / 4;
+	css_line_height = (GuiScale(18) * 3 + 2) / 4;
+	css_font_size = (GuiScale(14) * 3 + 2) / 4;
+	QueueUIText(display, x, css_y, display->w - x, css_line_height,
+		css_font_size, str, r, g, b);
+	SDL_SetClipRect(display, &pixel_clip);
 }
 
 /* Queue Unicode labels for one batched MuPDF render per overlay surface.
@@ -1724,12 +1564,34 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int p
  * edge is already reached, move to the adjacent page while retaining the
  * vertical position within the page. Rotation is handled by
  * MapControllerButton; RTL only changes which document page is adjacent. */
+/* Shared horizontal viewport mechanics for single pages and spreads. */
+static int HorizontalScrollAtEdge(int offset, int maximum, int direction)
+{
+	int tolerance = GuiScale(3);
+	if (tolerance < 1) tolerance = 1;
+	return (direction < 0 && offset <= tolerance)
+		|| (direction > 0 && maximum - offset <= tolerance);
+}
+
+static int ScrollHorizontalByStep(ErmReader_RTD *rtd, SDL_Surface *display,
+	int old_x, int max_x, int direction)
+{
+	int step, proposed_x;
+	if (max_x <= 0)
+		return 0;
+	step = (int)(display->w * rtd->step);
+	if (step < 1) step = 1;
+	proposed_x = old_x + direction * step;
+	rtd->doc->xoffset = proposed_x < 0 ? 0
+		: (proposed_x > max_x ? max_x : proposed_x);
+	return rtd->doc->xoffset != old_x;
+}
+
 static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
 	ErmReader_Document *doc = rtd->doc;
 	double scale, local_y;
-	int page_w, page_h, max_x, dx = 0, old_x, proposed_x, step;
-	int edge_tolerance = GuiScale(3);
+	int page_w, page_h, max_x, dx = 0, old_x;
 	int target_page, target_max_y, page_delta;
 
 	switch (button) {
@@ -1748,12 +1610,7 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	else if (old_x > max_x) old_x = max_x;
 	doc->xoffset = old_x;
 
-	/* Treat the inner half of the visible page border as the edge. This
-	 * avoids a tiny final pan when fit rounding leaves only a few pixels
-	 * between the viewport and the actual page boundary. */
-	if (edge_tolerance < 1) edge_tolerance = 1;
-	if ((dx < 0 && old_x <= edge_tolerance)
-		|| (dx > 0 && max_x - old_x <= edge_tolerance)) {
+	if (HorizontalScrollAtEdge(old_x, max_x, dx)) {
 		page_delta = rtd->right_to_left ? -dx : dx;
 		target_page = doc->page_cur + page_delta;
 		if (target_page < 0 || target_page >= doc->page_count
@@ -1782,13 +1639,7 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 		return 1;
 	}
 
-	if (max_x == 0)
-		return 0;
-	step = (int)(display->w * rtd->step);
-	if (step < 1) step = 1;
-	proposed_x = old_x + dx * step;
-	doc->xoffset = proposed_x < 0 ? 0 : (proposed_x > max_x ? max_x : proposed_x);
-	return doc->xoffset != old_x;
+	return ScrollHorizontalByStep(rtd, display, old_x, max_x, dx);
 }
 
 /* Draw a subtle outline around every page currently visible in the
@@ -2067,8 +1918,7 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
 {
     ErmReader_Document *doc = rtd->doc;
     int lp, rp, lw, lh, rw, rh, spread_w, max_x;
-    int dx = 0, old_x, proposed_x, step;
-    int edge_tolerance = GuiScale(3);
+    int dx = 0, old_x;
     int current_start, current_end, page_delta, target_page, target_max_y;
     double scale, local_y;
 
@@ -2088,11 +1938,7 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
 
-    /* Treat the inner half of the visible page border as the spread edge,
-     * avoiding a tiny final pan caused by fit-size rounding. */
-    if (edge_tolerance < 1) edge_tolerance = 1;
-    if ((dx < 0 && old_x <= edge_tolerance)
-        || (dx > 0 && max_x - old_x <= edge_tolerance)) {
+	if (HorizontalScrollAtEdge(old_x, max_x, dx)) {
         current_start = lp < rp ? lp : rp;
         current_end = lp > rp ? lp : rp;
         page_delta = rtd->right_to_left ? -dx : dx;
@@ -2123,13 +1969,7 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
         return 1;
     }
 
-    if (max_x == 0)
-        return 0;
-    step = (int)(display->w * rtd->step);
-    if (step < 1) step = 1;
-    proposed_x = old_x + dx * step;
-    doc->xoffset = proposed_x < 0 ? 0 : (proposed_x > max_x ? max_x : proposed_x);
-    return doc->xoffset != old_x;
+    return ScrollHorizontalByStep(rtd, display, old_x, max_x, dx);
 }
 
 static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
@@ -2840,6 +2680,9 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			}
 		}
 	}
+
+	if (render_content)
+		FlushUIText(display, doc->doc);
 
 	if (render_content && g_page_indicator_pending)
 	{

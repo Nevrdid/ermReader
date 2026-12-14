@@ -16,41 +16,18 @@
 #include <unistd.h>
 #include <mupdf/fitz.h>
 #include "document_backend.h"
+#include "document_backend_internal.h"
 #include "font_catalog.h"
 #include "ermreader.h"
 
-#define DB_DISPLAY_LIST_CACHE_SIZE 2
-
-struct db_doc {
-	fz_context	*ctx;
-	fz_document	*doc;
-	int		page_count;
-	int		reflowable;
-	char		last_error[256];
-	unsigned char	*page_errors;
-	unsigned char	*page_warning_reported;
-	fz_rect		*page_bounds;
-	unsigned char	*page_bounds_valid;
-	/* A two-page LRU keeps both sides of a spread reusable. The active
-	 * pointer aliases one cache entry and owns no separate reference. */
-	fz_display_list	*list;
-	int		list_page;
-	fz_display_list	*list_cache[DB_DISPLAY_LIST_CACHE_SIZE];
-	int		list_cache_page[DB_DISPLAY_LIST_CACHE_SIZE];
-	unsigned long long list_cache_used[DB_DISPLAY_LIST_CACHE_SIZE];
-	unsigned long long list_cache_clock;
-	fz_rect		bounds;		/* page bounds (may not start at 0,0) */
-	/* Keep the same reflow anchor across layout-only changes. Re-capture it
-	 * only after the reader moves to a different page. */
-	fz_bookmark	reflow_bookmark;
-	fz_location	reflow_location;
-	int		reflow_bookmark_page;
-	int		reflow_chapter_pages;
-	int		reflow_bookmark_valid;
-};
 
 static fz_context *g_ctx;
 static fz_context *g_ui_ctx;
+
+fz_context *db_ui_context(void)
+{
+    return g_ui_ctx;
+}
 static int   g_refs;
 static size_t g_store = 32u << 20;
 static int   g_aa = 8;
@@ -685,7 +662,7 @@ const char *db_error_message(db_doc *d)
 	return d && d->last_error[0] ? d->last_error : "unspecified MuPDF rendering error";
 }
 
-static void set_error(db_doc *d, const char *message)
+void db_set_error(db_doc *d, const char *message)
 {
 	if (d)
 		snprintf(d->last_error, sizeof(d->last_error), "%s",
@@ -722,6 +699,30 @@ void db_close(db_doc *d)
 	ctx_release();
 }
 
+/* Allocate the per-page state as one transaction. Both explicit counting
+ * and reflow layout need the same metadata arrays; keeping allocation and
+ * rollback here prevents their failure paths from drifting apart. */
+static int alloc_page_metadata(int count, unsigned char **errors,
+	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid)
+{
+	*errors = calloc((size_t)count, 1);
+	*warnings = calloc((size_t)count, 1);
+	*bounds = calloc((size_t)count, sizeof(**bounds));
+	*bounds_valid = calloc((size_t)count, 1);
+	if (*errors && *warnings && *bounds && *bounds_valid)
+		return 0;
+
+	free(*errors);
+	free(*warnings);
+	free(*bounds);
+	free(*bounds_valid);
+	*errors = NULL;
+	*warnings = NULL;
+	*bounds = NULL;
+	*bounds_valid = NULL;
+	return -1;
+}
+
 int db_page_count(db_doc *d)
 {
 	return d ? d->page_count : 0;
@@ -754,16 +755,13 @@ int db_count_pages(db_doc *d)
 		count = fz_count_pages(ctx, d->doc);
 		if (count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "document has no pages");
-		errors = calloc((size_t)count, 1);
-		warnings = calloc((size_t)count, 1);
-		bounds = calloc((size_t)count, sizeof(*bounds));
-		bounds_valid = calloc((size_t)count, 1);
-		if (!errors || !warnings || !bounds || !bounds_valid)
+		if (alloc_page_metadata(count, &errors, &warnings, &bounds,
+			&bounds_valid))
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	if (!ok)
@@ -859,11 +857,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
-		errors = calloc((size_t)new_count, 1);
-		warnings = calloc((size_t)new_count, 1);
-		bounds = calloc((size_t)new_count, sizeof(*bounds));
-		bounds_valid = calloc((size_t)new_count, 1);
-		if (!errors || !warnings || !bounds || !bounds_valid)
+		if (alloc_page_metadata(new_count, &errors, &warnings, &bounds,
+			&bounds_valid))
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
 		new_page = 0;
 		if (old_location.chapter >= 0) {
@@ -896,7 +891,7 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	free(style_css);
@@ -939,7 +934,7 @@ static int ensure_bounds(db_doc *d, int pageno, fz_page **loaded_page)
 		*loaded_page = NULL;
 	if (pageno < 0 || pageno >= d->page_count)
 	{
-		set_error(d, "page index is out of range");
+		db_set_error(d, "page index is out of range");
 		return -1;
 	}
 	if (d->page_bounds_valid[pageno])
@@ -969,7 +964,7 @@ static int ensure_bounds(db_doc *d, int pageno, fz_page **loaded_page)
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	if (!ok)
@@ -993,7 +988,7 @@ static int ensure_page(db_doc *d, int pageno)
 
 	if (pageno < 0 || pageno >= d->page_count)
 	{
-		set_error(d, "page index is out of range");
+		db_set_error(d, "page index is out of range");
 		return -1;
 	}
 	if (d->list && d->list_page == pageno)
@@ -1047,7 +1042,7 @@ static int ensure_page(db_doc *d, int pageno)
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	if (!ok) {
@@ -1123,7 +1118,7 @@ int db_render(db_doc *d, int page, float scale, int night,
 	d->last_error[0] = 0;
 	if (!dst || w <= 0 || h <= 0)
 	{
-		set_error(d, "invalid render target or dimensions");
+		db_set_error(d, "invalid render target or dimensions");
 		return -1;
 	}
 	if (ensure_page(d, page))
@@ -1136,7 +1131,7 @@ int db_render(db_doc *d, int page, float scale, int night,
 	ctm = make_ctm(d, scale, &W, &H);
 	if (x < 0 || y < 0 || x + w > W || y + h > H)
 	{
-		set_error(d, "render rectangle is outside the page bounds");
+		db_set_error(d, "render rectangle is outside the page bounds");
 		return -1;
 	}
 	ctm = fz_concat(ctm, fz_translate((float)-x, (float)-y));
@@ -1144,7 +1139,7 @@ int db_render(db_doc *d, int page, float scale, int night,
 	if (fmt != DB_FMT_XRGB8888
 		|| ((uintptr_t)dst & 3) || (pitch & 3) || pitch < w * 4)
 	{
-		set_error(d, "invalid XRGB8888 destination format, alignment or pitch");
+		db_set_error(d, "invalid XRGB8888 destination format, alignment or pitch");
 		return -1;
 	}
 	buf = dst;
@@ -1171,7 +1166,7 @@ int db_render(db_doc *d, int page, float scale, int night,
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	if (!ok)
@@ -1198,7 +1193,7 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	if (!path || !*path || max_w <= 0 || max_h <= 0
 		|| snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part))
 	{
-		set_error(d, "invalid export path or size");
+		db_set_error(d, "invalid export path or size");
 		return DB_EXPORT_RENDER_FAILED;
 	}
 	/* Remove an abandoned temporary file from an earlier interrupted export. */
@@ -1246,7 +1241,7 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	}
 	fz_catch(ctx)
 	{
-		set_error(d, fz_caught_message(ctx));
+		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
 	}
 	if (!ok)
@@ -1257,7 +1252,7 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 	if (rename(part, path))
 	{
 		saved_errno = errno;
-		set_error(d, strerror(saved_errno));
+		db_set_error(d, strerror(saved_errno));
 		unlink(part);
 		return DB_EXPORT_WRITE_FAILED;
 	}
@@ -1265,351 +1260,3 @@ int db_export_image(db_doc *d, int page, int max_w, int max_h, const char *path)
 }
 
 
-/* ---- Unicode UI text rendering ----
- * Use the same MuPDF HTML/CSS text pipeline as EPUB/TXT reflow. This keeps
- * font selection, glyph fallback, HarfBuzz shaping and bidi handling in one
- * place instead of maintaining a second, ASCII-only UI font path. */
-typedef struct {
-	char *data;
-	size_t length, capacity;
-} ui_html_builder;
-
-static int ui_html_appendf(ui_html_builder *b, const char *format, ...)
-{
-	va_list ap, copy;
-	int needed;
-	size_t required;
-	char *grown;
-
-	va_start(ap, format);
-	va_copy(copy, ap);
-	needed = vsnprintf(NULL, 0, format, copy);
-	va_end(copy);
-	if (needed < 0) {
-		va_end(ap);
-		return -1;
-	}
-	required = b->length + (size_t)needed + 1;
-	if (required > b->capacity) {
-		size_t capacity = b->capacity ? b->capacity : 1024;
-		while (capacity < required) {
-			if (capacity > 4u * 1024u * 1024u / 2u) {
-				capacity = 4u * 1024u * 1024u;
-				break;
-			}
-			capacity *= 2;
-		}
-		if (capacity < required) {
-			va_end(ap);
-			return -1;
-		}
-		grown = realloc(b->data, capacity);
-		if (!grown) {
-			va_end(ap);
-			return -1;
-		}
-		b->data = grown;
-		b->capacity = capacity;
-	}
-	vsnprintf(b->data + b->length, b->capacity - b->length, format, ap);
-	va_end(ap);
-	b->length += (size_t)needed;
-	return 0;
-}
-
-static int ui_html_append_escaped(ui_html_builder *b, const char *text,
-	int max_width, int font_size)
-{
-	const unsigned char *p = (const unsigned char *)text, *start = p;
-	(void)max_width;
-	(void)font_size;
-	while (*p) {
-		const char *replacement = NULL;
-		if (*p == ' ') replacement = "&#160;";
-		else if (*p == '&') replacement = "&amp;";
-		else if (*p == '<') replacement = "&lt;";
-		else if (*p == '>') replacement = "&gt;";
-		else if (*p == '"') replacement = "&quot;";
-		else if (*p == 39) replacement = "&#39;";
-		else if (*p == '\r' || *p == '\n' || *p == '\t') {
-			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
-			if (ui_html_appendf(b, " ")) return -1;
-			p++; start = p; continue;
-		}
-		if (replacement) {
-			if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
-			if (ui_html_appendf(b, "%s", replacement)) return -1;
-			p++; start = p;
-		} else p++;
-	}
-	if (p > start && ui_html_appendf(b, "%.*s", (int)(p - start), start)) return -1;
-	return 0;
-}
-
-int db_render_ui_text(db_doc *d, int width, int height,
-	const db_text_item *items, int count, unsigned char **rgba, int *stride)
-{
-	fz_context *ctx;
-	fz_buffer *buffer = NULL;
-	fz_document *html_doc = NULL;
-	fz_page *page = NULL;
-	fz_pixmap *pix = NULL;
-	fz_device *dev = NULL;
-	ui_html_builder html = { 0 };
-	unsigned char *out = NULL, *samples;
-	int sample_stride, components, i, y, ok = 1;
-
-	if (rgba) *rgba = NULL;
-	if (stride) *stride = 0;
-	if (!d || !rgba || !stride || width <= 0 || height <= 0
-		|| count < 0 || (count > 0 && !items))
-		return -1;
-	if (!count)
-		return 0;
-
-	ctx = g_ui_ctx ? g_ui_ctx : d->ctx;
-	if (ui_html_appendf(&html,
-		"<!doctype html><html><head><meta charset=\"utf-8\"><style>"
-		"@page{margin:0;}html,body{margin:0;padding:0;width:100%%;height:100%%;"
-		"background-color:transparent;}body{display:block;font-family:sans-serif;}"
-		"</style></head><body style=\"width:%dpx;height:%dpx;\">",
-		width, height))
-		goto memory_error;
-
-	{
-		int cursor_y = 0;
-		for (i = 0; i < count; i++) {
-			const db_text_item *item = &items[i];
-			/* The HTML page is laid out at 0.75 points per output pixel,
-			 * then rendered at 4/3. Scale horizontal positions and widths into
-			 * that CSS coordinate space just as the page dimensions are scaled. */
-			int x = (item->x * 3 + 2) / 4;
-			int y = item->y;
-			int max_width = (item->max_width * 3 + 2) / 4;
-			int line_height = item->line_height > 0 ? item->line_height : 16;
-			int font_size = item->font_size > 0 ? item->font_size : 14;
-			int margin_top;
-
-			if (!item->text || !*item->text || max_width <= 0)
-				continue;
-			if (item->x >= width || y >= height)
-				continue;
-			if (max_width > width - x)
-				max_width = width - x;
-			if (max_width <= 0)
-				continue;
-			/* MuPDF's CSS subset supports block flow and margins, not absolute
-			 * positioning. Negative top margins preserve overlapping UI rows. */
-			margin_top = y - cursor_y;
-			if (ui_html_appendf(&html,
-				"<div style=\"display:block;margin-top:%dpx;margin-left:%dpx;"
-				"margin-right:0;margin-bottom:0;padding:0;width:%dpx;height:%dpx;"
-				"white-space:nowrap;font-family:inherit;font-size:%dpx;"
-				"line-height:%dpx;color:#%02X%02X%02X;\">",
-				margin_top, x, max_width, line_height, font_size,
-				line_height, item->r, item->g, item->b)
-				|| ui_html_append_escaped(&html, item->text, max_width, font_size)
-				|| ui_html_appendf(&html, "</div>"))
-				goto memory_error;
-			if (y + line_height > cursor_y)
-				cursor_y = y + line_height;
-		}
-	}
-	if (ui_html_appendf(&html, "</body></html>"))
-		goto memory_error;
-
-	fz_var(buffer);
-	fz_var(html_doc);
-	fz_var(page);
-	fz_var(pix);
-	fz_var(dev);
-	fz_var(out);
-	fz_try(ctx)
-	{
-		buffer = fz_new_buffer_from_copied_data(ctx,
-			(const unsigned char *)html.data, html.length);
-		html_doc = fz_open_document_with_buffer(ctx, "text/html", buffer);
-		/* CSS pixels are 0.75 MuPDF points; scale back to one output pixel. */
-		fz_layout_document(ctx, html_doc, width * 0.75f, height * 0.75f, 12.0f);
-		if (fz_count_pages(ctx, html_doc) < 1)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "MuPDF produced no UI text page");
-		page = fz_load_page(ctx, html_doc, 0);
-		pix = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx),
-			fz_make_irect(0, 0, width, height), NULL, 1);
-		/* Clear every component, including alpha, to zero. The _with_value
-		 * variant forces alpha to 255 and creates an opaque black canvas. */
-		fz_clear_pixmap(ctx, pix);
-		dev = fz_new_draw_device(ctx, fz_identity, pix);
-		fz_run_page(ctx, page, dev, fz_scale(4.0f / 3.0f, 4.0f / 3.0f), NULL);
-		fz_close_device(ctx, dev);
-		samples = fz_pixmap_samples(ctx, pix);
-		sample_stride = fz_pixmap_stride(ctx, pix);
-		components = fz_pixmap_components(ctx, pix);
-		if (components != 4 || sample_stride < width * 4)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "unexpected MuPDF UI text pixmap format");
-		out = malloc((size_t)width * (size_t)height * 4u);
-		if (!out)
-			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory copying UI text");
-		for (y = 0; y < height; y++)
-			memcpy(out + (size_t)y * (size_t)width * 4u,
-				samples + (size_t)y * (size_t)sample_stride,
-				(size_t)width * 4u);
-		/* MuPDF's HTML renderer does not guarantee per-block clipping for
-		 * nowrap text. Clip each line in the raster output using the exact
-		 * framebuffer width supplied by the caller, independent of font metrics. */
-		for (i = 0; i < count; i++) {
-			int right = items[i].x + items[i].max_width;
-			int top = (items[i].y * 4 + 2) / 3;
-			int bottom = top + (items[i].line_height * 4 + 2) / 3;
-			int row;
-			if (right < 0) right = 0;
-			if (right > width) right = width;
-			if (top < 0) top = 0;
-			if (bottom > height) bottom = height;
-			if (right >= width || bottom <= top) continue;
-			for (row = top; row < bottom; row++)
-				memset(out + ((size_t)row * (size_t)width + (size_t)right) * 4u,
-					0, (size_t)(width - right) * 4u);
-		}
-
-
-	}
-	fz_always(ctx)
-	{
-		fz_drop_device(ctx, dev);
-		fz_drop_pixmap(ctx, pix);
-		fz_drop_page(ctx, page);
-		fz_drop_document(ctx, html_doc);
-		fz_drop_buffer(ctx, buffer);
-	}
-	fz_catch(ctx)
-	{
-		set_error(d, fz_caught_message(ctx));
-		free(out);
-		out = NULL;
-		ok = 0;
-	}
-	free(html.data);
-	if (!ok)
-		return -1;
-	*rgba = out;
-	*stride = width * 4;
-	return 0;
-
-memory_error:
-	free(html.data);
-	set_error(d, "out of memory building UI text");
-	return -1;
-}
-
-
-/* ---- outline ---- */
-
-typedef struct { db_outline_item *v; int n, cap; } vec_t;
-
-static int vec_push(vec_t *v, const db_outline_item *it)
-{
-	if (v->n == v->cap)
-	{
-		int nc = v->cap ? v->cap * 2 : 64;
-		db_outline_item *nv = realloc(v->v, sizeof(*nv) * (size_t)nc);
-		if (!nv)
-			return -1;
-		v->v = nv;
-		v->cap = nc;
-	}
-	v->v[v->n++] = *it;
-	return 0;
-}
-
-static int resolve_page(db_doc *d, const char *uri)
-{
-	fz_context *ctx = d->ctx;
-	int pg = -1;
-	float fx, fy;
-
-	if (!uri)
-		return -1;
-	fz_try(ctx)
-	{
-		fz_location loc = fz_resolve_link(ctx, d->doc, uri, &fx, &fy);
-		pg = fz_page_number_from_location(ctx, d->doc, loc);
-	}
-	fz_catch(ctx)
-		pg = -1;
-	return pg;
-}
-
-int db_outline_resolve_page(db_doc *d, const char *uri)
-{
-	if (!d || !uri)
-		return -1;
-	return resolve_page(d, uri);
-}
-
-#define DB_OUTLINE_MAX_DEPTH 128
-
-static int walk(fz_outline *o, int level, vec_t *v)
-{
-	for (; o; o = o->next)
-	{
-		db_outline_item it;
-		it.title = strdup(o->title ? o->title : "");
-		it.uri = o->uri ? strdup(o->uri) : NULL;
-		it.level = level;
-		if (!it.title || (o->uri && !it.uri) || vec_push(v, &it))
-		{
-			free(it.title);
-			free(it.uri);
-			return -1;
-		}
-		/* Ignore descendants beyond this limit rather than recurse without bound
-		 * on a malformed or pathologically deep document outline. */
-		if (o->down && level + 1 < DB_OUTLINE_MAX_DEPTH
-			&& walk(o->down, level + 1, v))
-			return -1;
-	}
-	return 0;
-}
-
-int db_outline_load(db_doc *d, db_outline_item **items)
-{
-	fz_context *ctx;
-	fz_outline *o = NULL;
-	vec_t v = { NULL, 0, 0 };
-	int ok = 1;
-
-	if (!items)
-		return 0;
-	*items = NULL;
-	if (!d)
-		return 0;
-	ctx = d->ctx;
-	fz_var(o);
-	fz_try(ctx)
-		o = fz_load_outline(ctx, d->doc);
-	fz_catch(ctx)
-		ok = 0;
-	if (!ok || !o)
-		return 0;
-	if (walk(o, 0, &v))
-	{
-		db_outline_free(v.v, v.n);
-		fz_drop_outline(ctx, o);
-		return 0;
-	}
-	fz_drop_outline(ctx, o);
-	*items = v.v;
-	return v.n;
-}
-
-void db_outline_free(db_outline_item *items, int count)
-{
-	int i;
-	for (i = 0; i < count; i++)
-	{
-		free(items[i].title);
-		free(items[i].uri);
-	}
-	free(items);
-}
