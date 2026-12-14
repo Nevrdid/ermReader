@@ -1825,68 +1825,59 @@ static int ScrollLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 
 	return doc->xoffset != old_x;
 }
 
-/* Mark the horizontal page edges that can turn to an adjacent page.
- * This is drawn on the UI layer, never into the cached document strips. */
-static int HorizontalEdgeMarkerMask(ErmReader_RTD *rtd, SDL_Surface *display)
+/* Draw a subtle outline around every page currently visible in the
+ * continuous document viewport. This stays on the UI layer, never in the
+ * cached document strips, and also makes vertical page boundaries visible. */
+static int ContinuousPageBordersVisible(ErmReader_RTD *rtd)
 {
-	ErmReader_Document *doc = rtd->doc;
-	double scale;
-	int page_w, page_h, max_x, xoffset, mask = 0, dx, target_page;
-
-	if (g_state != NORMAL || rtd->side_by_side || !g_continuous_pages
-		|| doc->page_cur < 0 || doc->page_cur >= g_continuous_page_count)
-		return 0;
-	scale = LogicalPDFPageScale(rtd, display);
-	if (db_device_size(doc->doc, doc->page_cur, (float)scale,
-		&page_w, &page_h))
-		return 0;
-	max_x = page_w > display->w ? page_w - display->w : 0;
-	xoffset = doc->xoffset;
-	if (xoffset < 0) xoffset = 0;
-	if (xoffset > max_x) xoffset = max_x;
-
-	for (dx = -1; dx <= 1; dx += 2)
-	{
-		if ((dx < 0 && xoffset != 0)
-			|| (dx > 0 && xoffset != max_x))
-			continue;
-		target_page = doc->page_cur + (rtd->right_to_left ? -dx : dx);
-		if (target_page < 0 || target_page >= doc->page_count
-			|| target_page >= g_continuous_page_count)
-			continue;
-		mask |= dx < 0 ? 1 : 2;
-	}
-	return mask;
+	return g_state == NORMAL && g_continuous_pages
+		&& g_continuous_page_count > 0;
 }
 
-static void RenderHorizontalEdgeMarkers(SDL_Surface *display, ErmReader_RTD *rtd)
+static void RenderContinuousPageBorders(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	int mask = HorizontalEdgeMarkerMask(rtd, display);
-	int y = display->h / 2;
-	int marker_h = GuiScale(96), marker_w = GuiScale(12);
+	ErmReader_Document *doc = rtd->doc;
+	double viewport_bottom;
+	int first, page, thickness = GuiScale(6);
 	Uint32 color = SDL_MapRGBA(display->format,
 		rtd->night ? 0xE8 : 0x28,
 		rtd->night ? 0xE8 : 0x28,
 		rtd->night ? 0xE8 : 0x28, 128);
-	int x, top;
 
-	if (!mask)
+	if (!ContinuousPageBordersVisible(rtd))
 		return;
-	if (marker_h > display->h / 2) marker_h = display->h / 2;
-	if (marker_h < 12) marker_h = display->h < 12 ? display->h : 12;
-	if (marker_w > display->w / 16) marker_w = display->w / 16;
-	if (marker_w < 1) marker_w = 1;
-	top = y - marker_h / 2;
+	if (thickness < 1) thickness = 1;
+	viewport_bottom = g_continuous_scroll_y + display->h;
+	first = FirstContinuousPageAfterY(g_continuous_scroll_y);
+	for (page = first; page < doc->page_count && page < g_continuous_page_count; page++)
+	{
+		ContinuousPageGeometry *g = &g_continuous_pages[page];
+		double page_top = g->document_y + g->y_in_spread;
+		int max_x, xoffset, spread_x, x, y, w, h;
 
-	if (mask & 1)
-	{
-		x = 2;
-		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
-	}
-	if (mask & 2)
-	{
-		x = display->w - marker_w - 2;
-		SDL_FillRect(display, &(SDL_Rect){x, top, marker_w, marker_h}, color);
+		if (g->document_y >= viewport_bottom)
+			break;
+		if (page_top + g->page_h <= g_continuous_scroll_y
+			|| page_top >= viewport_bottom)
+			continue;
+
+		max_x = g->spread_w > display->w ? g->spread_w - display->w : 0;
+		xoffset = doc->xoffset;
+		if (xoffset < 0) xoffset = 0;
+		if (xoffset > max_x) xoffset = max_x;
+		spread_x = g->spread_w < display->w
+			? (display->w - g->spread_w) / 2 : -xoffset;
+		x = spread_x + g->x_in_spread;
+		y = (int)(page_top - g_continuous_scroll_y + 0.5);
+		w = g->page_w;
+		h = g->page_h;
+		if (w <= 0 || h <= 0)
+			continue;
+
+		SDL_FillRect(display, &(SDL_Rect){x, y, w, thickness}, color);
+		SDL_FillRect(display, &(SDL_Rect){x, y + h - thickness, w, thickness}, color);
+		SDL_FillRect(display, &(SDL_Rect){x, y, thickness, h}, color);
+		SDL_FillRect(display, &(SDL_Rect){x + w - thickness, y, thickness, h}, color);
 	}
 }
 
@@ -2855,14 +2846,14 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		bool page_indicator_visible = g_state == NORMAL
 			&& g_page_indicator_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_page_indicator_until);
-		bool edge_markers_visible = HorizontalEdgeMarkerMask(rtd, DrawSurface()) != 0;
+		bool page_borders_visible = ContinuousPageBordersVisible(rtd);
 		bool action_message_visible = g_state == NORMAL && g_action_message[0]
 			&& g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
 		g_overlay_visible = g_toc_active || g_help_active
 			|| g_state == MAIN_MENU || g_state == OPTIONS
 			|| page_indicator_visible || action_message_visible
-			|| edge_markers_visible;
+			|| page_borders_visible;
 		/* An empty overlay needs no surface clear, text composition, upload,
 		 * or second texture copy. Its stale texture is simply not presented. */
 		if (g_overlay_visible)
@@ -2879,8 +2870,8 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
 			if (action_message_visible)
 				RenderActionMessage(g_overlay_fb);
-			if (edge_markers_visible)
-				RenderHorizontalEdgeMarkers(g_overlay_fb, rtd);
+			if (page_borders_visible)
+				RenderContinuousPageBorders(g_overlay_fb, rtd);
 			FlushUIText(g_overlay_fb, doc->doc);
 		}
 	}
