@@ -123,8 +123,8 @@ static Uint32	g_action_message_until = 0;
 /* SDL presents the logical content framebuffer with one final transform. */
 static int	g_reader_rotation = 0;
 
-/* Continuous document-space vertical scrolling. The viewport framebuffer
- * remains screen-sized; page geometry is cached independently of raster data. */
+/* Continuous document-space vertical scrolling. Page geometry and bounded
+ * raster strips are cached separately from the screen-sized viewport buffer. */
 typedef struct {
 	int page_w, page_h;
 	int spread_w, spread_h;
