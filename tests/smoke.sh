@@ -138,11 +138,7 @@ expect_status() {
     echo "PASS: $label (exit $actual)"
 }
 
-run_reader() {
-    expect_status "$1" "$2" "$BIN" "${@:3}"
-}
-
-# POSIX sh has no portable argument slicing; use a dedicated invocation helper.
+# Keep argument forwarding POSIX-compliant.
 reader_status() {
     expected=$1
     label=$2
@@ -153,12 +149,16 @@ reader_status() {
 check_count() {
     file=$1
     label=$2
+    expected=${3:-}
     reader_status 0 "$label page count" -page-count "$file"
     count=$(cat "$OUT")
     case "$count" in
         ''|*[!0-9]*) fail "$label returned a non-integer page count: '$count'" ;;
     esac
     [ "$count" -gt 0 ] || fail "$label returned zero pages"
+    if [ -n "$expected" ] && [ "$count" -ne "$expected" ]; then
+        fail "$label returned $count pages; expected $expected"
+    fi
 }
 
 check_png() {
@@ -186,7 +186,7 @@ EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
 
 reader_status 0 "version command" -version
-check_count "$PDF" "PDF"
+check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
@@ -201,6 +201,20 @@ done
 
 reader_status 0 "PDF second-page export" -export="$OUTPUT/page-2.png" -export-page=2 "$PDF"
 check_png "$OUTPUT/page-2.png" "PDF second page"
+reader_status 0 "bounded PDF export" -export="$OUTPUT/bounded.png" -export-size=160x120 "$PDF"
+python3 - "$OUTPUT/bounded.png" <<'PYDIM' || fail "bounded export exceeded its requested dimensions"
+import struct
+import sys
+with open(sys.argv[1], "rb") as stream:
+    header = stream.read(24)
+if header[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or header[12:16] != b"IHDR":
+    raise SystemExit(1)
+width, height = struct.unpack(">II", header[16:24])
+if width > 160 or height > 120 or width < 1 or height < 1:
+    raise SystemExit(1)
+PYDIM
+PASS=$((PASS + 1))
+echo "PASS: bounded PDF export dimensions"
 
 reader_status 1 "export page beyond document" -export="$OUTPUT/out-of-range.png" -export-page=3 "$PDF"
 [ ! -e "$OUTPUT/out-of-range.png" ] || fail "out-of-range export unexpectedly created a file"
