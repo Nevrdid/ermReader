@@ -612,25 +612,9 @@ static char *SettingsPath( void )
 	return path;
 }
 
-static bool ParseIntegerSetting(const char *line, const char *key, int *value)
+static bool ParseBoundedIntegerSetting(const char *line, const char *key,
+	int minimum, int maximum, int *value)
 {
-	size_t n = strlen(key);
-	char *end;
-	long parsed;
-	if (strncmp(line, key, n)) return false;
-	errno = 0;
-	parsed = strtol(line + n, &end, 10);
-	if (end == line + n || errno || parsed < 20 || parsed > 100
-		|| (*end != '\n' && *end != '\r' && *end != 0))
-		return false;
-	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
-	*value = (int)parsed;
-	return true;
-}
-
-static bool ParseFitMethodSetting(const char *line, ErmReader_FitMethod *value)
-{
-	const char *key = "fit_method=";
 	size_t n = strlen(key);
 	char *end;
 	long parsed;
@@ -639,29 +623,21 @@ static bool ParseFitMethodSetting(const char *line, ErmReader_FitMethod *value)
 		return false;
 	errno = 0;
 	parsed = strtol(line + n, &end, 10);
-	if (end == line + n || errno || parsed < NATURAL || parsed > PAGE
+	if (end == line + n || errno || parsed < minimum || parsed > maximum
 		|| (*end != '\n' && *end != '\r' && *end != 0))
 		return false;
 	if (*end == '\r' && end[1] != '\n' && end[1] != 0)
 		return false;
-	*value = (ErmReader_FitMethod)parsed;
+	*value = (int)parsed;
 	return true;
 }
 
-static bool ParseGuiFontSizeSetting(const char *line, int *value)
+static bool ParseFitMethodSetting(const char *line, ErmReader_FitMethod *value)
 {
-	const char *key = "gui_font_size=";
-	size_t n = strlen(key);
-	char *end;
-	long parsed;
-	if (strncmp(line, key, n)) return false;
-	errno = 0;
-	parsed = strtol(line + n, &end, 10);
-	if (end == line + n || errno || parsed < 14 || parsed > 30
-		|| (*end != '\n' && *end != '\r' && *end != 0))
+	int parsed;
+	if (!ParseBoundedIntegerSetting(line, "fit_method=", NATURAL, PAGE, &parsed))
 		return false;
-	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
-	*value = (int)parsed;
+	*value = (ErmReader_FitMethod)parsed;
 	return true;
 }
 
@@ -677,23 +653,6 @@ static bool ParseReadingFontSetting(const char *line, char *value, size_t capaci
 	if (!length || length >= capacity) return false;
 	memcpy(value, line + n, length);
 	value[length] = 0;
-	return true;
-}
-
-static bool ParseReadingFontSizeSetting(const char *line, int *value)
-{
-	const char *key = "reading_font_size=";
-	size_t n = strlen(key);
-	char *end;
-	long parsed;
-	if (strncmp(line, key, n)) return false;
-	errno = 0;
-	parsed = strtol(line + n, &end, 10);
-	if (end == line + n || errno || parsed < 8 || parsed > 32
-		|| (*end != '\n' && *end != '\r' && *end != 0))
-		return false;
-	if (*end == '\r' && end[1] != '\n' && end[1] != 0) return false;
-	*value = (int)parsed;
 	return true;
 }
 
@@ -737,10 +696,10 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
 		(void)ParseBooleanSetting( line, "xbox_layout=", &rtd->xbox_layout );
 		(void)ParseBooleanSetting( line, "face_buttons_rotate=", &rtd->face_buttons_rotate );
-		(void)ParseIntegerSetting(line, "toc_panel_width=", &rtd->toc_panel_width);
-		(void)ParseIntegerSetting(line, "help_panel_width=", &rtd->help_panel_width);
-		(void)ParseGuiFontSizeSetting(line, &rtd->gui_font_size);
-		(void)ParseReadingFontSizeSetting(line, &rtd->reading_font_size);
+		(void)ParseBoundedIntegerSetting(line, "toc_panel_width=", 20, 100, &rtd->toc_panel_width);
+		(void)ParseBoundedIntegerSetting(line, "help_panel_width=", 20, 100, &rtd->help_panel_width);
+		(void)ParseBoundedIntegerSetting(line, "gui_font_size=", 14, 30, &rtd->gui_font_size);
+		(void)ParseBoundedIntegerSetting(line, "reading_font_size=", 8, 32, &rtd->reading_font_size);
 		(void)ParseReadingFontSetting(line, rtd->reading_font, sizeof(rtd->reading_font));
 	}
 	
