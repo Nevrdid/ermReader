@@ -20,9 +20,6 @@
 #include "font_catalog.h"
 #include "ermreader.h"
 
-#define DB_DISPLAY_LIST_CACHE_SIZE 2
-
-
 
 static fz_context *g_ctx;
 static fz_context *g_ui_ctx;
