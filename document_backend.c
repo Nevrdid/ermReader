@@ -897,10 +897,7 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	style_css = NULL;
 	if (!ok)
 	{
-		free(errors);
-		free(warnings);
-		free(bounds);
-		free(bounds_valid);
+		free_page_metadata(&errors, &warnings, &bounds, &bounds_valid);
 		return -1;
 	}
 
