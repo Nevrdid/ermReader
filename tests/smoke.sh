@@ -268,8 +268,20 @@ else
     echo "SKIP: password-protected PDF (install qpdf or mutool to generate the fixture)"
 fi
 
-# Check unreadable-file handling when running as root and setpriv is available.
-if [ "$(id -u)" -eq 0 ] && command -v setpriv >/dev/null 2>&1; then
+# Check unreadable-file handling. A non-root user can test its own file;
+# root needs setpriv to drop privileges for the same check.
+if [ "$(id -u)" -ne 0 ]; then
+    chmod 000 "$FIXTURES/sample.pdf"
+    set +e
+    DISPLAY= WAYLAND_DISPLAY= SDL_VIDEODRIVER=__ermreader_smoke_invalid__ \
+        ERMREADER_DATA_DIR="$DATA" "$BIN" -page-count "$FIXTURES/sample.pdf" >"$OUT" 2>"$ERR"
+    actual=$?
+    set -e
+    chmod 0644 "$FIXTURES/sample.pdf"
+    [ "$actual" -eq 3 ] || fail "unreadable document (expected exit 3, got $actual)"
+    PASS=$((PASS + 1))
+    echo "PASS: unreadable document (exit 3)"
+elif command -v setpriv >/dev/null 2>&1; then
     chmod 0755 "$TMP_ROOT" "$FIXTURES"
     chmod 000 "$FIXTURES/sample.pdf"
     set +e
@@ -288,7 +300,6 @@ if [ "$(id -u)" -eq 0 ] && command -v setpriv >/dev/null 2>&1; then
     fi
 else
     SKIP=$((SKIP + 1))
-    echo "SKIP: unreadable-file permission check (requires root and setpriv)"
+    echo "SKIP: unreadable-file permission check (root needs setpriv to drop privileges)"
 fi
-
 echo "Smoke tests complete: $PASS passed, $SKIP skipped."
