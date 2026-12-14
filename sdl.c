@@ -171,6 +171,8 @@ static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
 
+static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
+
 static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
@@ -1512,6 +1514,61 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	return (Uint8)ermreader_map_controller_button(button, rtd->doc->rotation,
 		rtd->xbox_layout, rtd->face_buttons_rotate, g_hotkey_button_held);
+}
+
+/* Help labels describe the physical face buttons that reach each logical
+ * action after applying the user's controller layout and rotation settings. */
+static const char *HelpPhysicalFaceButton(ErmReader_RTD *rtd, int logical_button)
+{
+	int physical = ermreader_physical_button_for_logical(logical_button,
+		rtd->doc->rotation, rtd->xbox_layout, rtd->face_buttons_rotate);
+
+	switch (physical)
+	{
+		case SDL_CONTROLLER_BUTTON_A: return "A";
+		case SDL_CONTROLLER_BUTTON_B: return "B";
+		case SDL_CONTROLLER_BUTTON_X: return "X";
+		case SDL_CONTROLLER_BUTTON_Y: return "Y";
+		default: return "?";
+	}
+}
+
+static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size)
+{
+	const char *a = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_A);
+	const char *b = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_B);
+	const char *x = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_X);
+	const char *y = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_Y);
+
+	switch (line)
+	{
+		case 3:
+			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
+			return buffer;
+		case 4:
+			snprintf(buffer, size, "%s / %-10s Zoom in / zoom out", x, y);
+			return buffer;
+		case 10:
+			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
+			return buffer;
+		case 19:
+			snprintf(buffer, size, "Hotkey+%-7s Toggle night mode", b);
+			return buffer;
+		case 20:
+			snprintf(buffer, size, "Hotkey+%-7s Toggle cover-page offset", x);
+			return buffer;
+		case 37:
+			snprintf(buffer, size, "%-14s Jump to selected section", a);
+			return buffer;
+		case 38:
+			snprintf(buffer, size, "%-14s Find current section", y);
+			return buffer;
+		case 39:
+			snprintf(buffer, size, "%s / Hotkey     Close TOC", b);
+			return buffer;
+		default:
+			return g_help_lines[line];
+	}
 }
 
 static void	TOCStepSel( int dir )
@@ -2983,10 +3040,11 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		int y = y0 + i * line_h;
 		int section;
 		const char *line;
+		char source_line_text[256];
 		char display_line[256];
 		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
 		if (source_line < 0) continue;
-		line = g_help_lines[source_line];
+		line = HelpLineText(rtd, source_line, source_line_text, sizeof(source_line_text));
 		section = HelpSectionForLine(source_line);
 		if (section >= 0)
 		{
