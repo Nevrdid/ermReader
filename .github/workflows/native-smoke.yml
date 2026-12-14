@@ -95,6 +95,7 @@ jobs:
             cmake \
             curl \
             file \
+            fonts-dejavu-core \
             gcc-aarch64-linux-gnu \
             g++-aarch64-linux-gnu \
             libdrm-dev:arm64 \
