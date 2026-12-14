@@ -2372,7 +2372,7 @@ static int ContinuousScrollBy(ErmReader_RTD *rtd, SDL_Surface *display, int dire
 }
 
 #define CONTINUOUS_RASTER_STRIP_HEIGHT 64
-#define CONTINUOUS_RASTER_CACHE_LIMIT (4u * 1024u * 1024u)
+#define CONTINUOUS_RASTER_CACHE_LIMIT (5u * 1024u * 1024u)
 
 static SDL_Surface *g_continuous_strip_cache = NULL;
 static SDL_Surface *g_continuous_strip_scratch = NULL;
@@ -2404,14 +2404,15 @@ static void FreeContinuousRasterCache(void)
 }
 
 /* Keep only enough full-width strips to cover one viewport plus one spare
- * strip. The 4 MiB cap makes the extra raster memory predictable on small
+ * strip. The 5 MiB cap includes the ring and scratch strip and keeps extra raster memory predictable on small
  * handhelds; if allocation would exceed it, rendering falls back uncached. */
 static int EnsureContinuousRasterCache(SDL_Surface *display)
 {
 	int count = (display->h + CONTINUOUS_RASTER_STRIP_HEIGHT - 1)
 		/ CONTINUOUS_RASTER_STRIP_HEIGHT + 1;
 	int cache_h = count * CONTINUOUS_RASTER_STRIP_HEIGHT;
-	size_t bytes = (size_t)display->w * (size_t)cache_h * 4u;
+	size_t bytes = (size_t)display->w
+		* (size_t)(cache_h + CONTINUOUS_RASTER_STRIP_HEIGHT) * 4u;
 	if (bytes > CONTINUOUS_RASTER_CACHE_LIMIT)
 		return 0;
 	if (g_continuous_strip_cache
