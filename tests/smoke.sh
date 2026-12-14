@@ -36,35 +36,22 @@ import zipfile
 root = sys.argv[1]
 os.makedirs(root, exist_ok=True)
 
+def stream_object(payload):
+    return (b"<< /Length " + str(len(payload)).encode("ascii") + b" >>\nstream\n"
+            + payload + b"\nendstream")
+
 def write_pdf(path):
+    content_one = b"BT /F1 18 Tf 40 340 Td (Smoke test page one) Tj ET"
+    content_two = b"BT /F1 18 Tf 40 240 Td (Smoke test page two) Tj ET"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>",
-        b"<< /Length 44 >>\nstream\nBT /F1 18 Tf 40 340 Td (Smoke test page one) Tj ET\nendstream",
-        b"<< /Length 44 >>\nstream\nBT /F1 18 Tf 40 240 Td (Smoke test page two) Tj ET\nendstream",
+        stream_object(content_one),
+        stream_object(content_two),
     ]
-    data = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offsets = [0]
-    for number, body in enumerate(objects, 1):
-        offsets.append(len(data))
-        data.extend(f"{number} 0 obj\n".encode("ascii"))
-        data.extend(body)
-        data.extend(b"\nendobj\n")
-    xref = len(data)
-    data.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
-    data.extend(b"0000000000 65535 f \n")
-    for offset in offsets[1:]:
-        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
-    data.extend(
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
-        f"startxref\n{xref}\n%%EOF\n".encode("ascii")
-    )
-    with open(path, "wb") as stream:
-        stream.write(data)
-
 write_pdf(os.path.join(root, "sample.pdf"))
 
 # A tiny valid PNG (1x1 RGB) is enough to exercise MuPDF's image/archive path.
@@ -207,7 +194,7 @@ import struct
 import sys
 with open(sys.argv[1], "rb") as stream:
     header = stream.read(24)
-if header[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or header[12:16] != b"IHDR":
+if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
     raise SystemExit(1)
 width, height = struct.unpack(">II", header[16:24])
 if width > 160 or height > 120 or width < 1 or height < 1:
