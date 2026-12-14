@@ -802,17 +802,25 @@ static void FlushUIText(SDL_Surface *display, db_doc *doc)
 }
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
 {
+	SDL_Rect pixel_clip, css_clip;
 	Uint8 r, g, b;
 	int css_y, css_line_height, css_font_size;
 
 	if (!display || !str || !*str || x < 0 || x >= display->w)
 		return;
 	SDL_GetRGB(color, display->format, &r, &g, &b);
+	SDL_GetClipRect(display, &pixel_clip);
+	/* QueueUIText uses CSS-space Y coordinates; scale the active SDL clip too. */
+	css_clip = pixel_clip;
+	css_clip.y = (pixel_clip.y * 3 + 2) / 4;
+	css_clip.h = (pixel_clip.h * 3 + 2) / 4;
+	SDL_SetClipRect(display, &css_clip);
 	css_y = (y * 3 + 2) / 4;
-	css_line_height = (GuiScale(24) * 3 + 2) / 4;
-	css_font_size = (GuiScale(18) * 3 + 2) / 4;
+	css_line_height = (GuiScale(18) * 3 + 2) / 4;
+	css_font_size = (GuiScale(14) * 3 + 2) / 4;
 	QueueUIText(display, x, css_y, display->w - x, css_line_height,
 		css_font_size, str, r, g, b);
+	SDL_SetClipRect(display, &pixel_clip);
 }
 
 /* Queue Unicode labels for one batched MuPDF render per overlay surface.
