@@ -7,6 +7,11 @@ on:
   pull_request:
     branches:
       - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   workflow_dispatch:
 
 permissions:
@@ -15,6 +20,8 @@ permissions:
 jobs:
   native-smoke:
     name: Native headless smoke tests
+    # Draft PRs are skipped until they are marked ready for review.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -25,13 +32,13 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes \
-            build-essential \
-            cmake \
-            curl \
-            libsdl2-dev \
-            patch \
-            python3 \
+          sudo apt-get install --yes \\
+            build-essential \\
+            cmake \\
+            curl \\
+            libsdl2-dev \\
+            patch \\
+            python3 \\
             qpdf
 
       - name: Build static libarchive
@@ -42,14 +49,16 @@ jobs:
 
       - name: Build ermReader and run headless smoke tests
         run: |
-          make ARCH=native \
-            MUPDF=mupdf/native \
-            LIBARCHIVE=libarchive/native \
-            SDL2_CONFIG="$(command -v sdl2-config)" \
+          make ARCH=native \\
+            MUPDF=mupdf/native \\
+            LIBARCHIVE=libarchive/native \\
+            SDL2_CONFIG="$(command -v sdl2-config)" \\
             smoke
 
   aarch64-device-build:
     name: AArch64 device build (Ubuntu 20.04)
+    # Device builds are intentionally limited to main and manual dispatches from main.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:20.04
@@ -74,25 +83,25 @@ jobs:
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-security main restricted universe multiverse
           EOF
           apt-get update
-          apt-get install --yes --no-install-recommends \
-            ca-certificates \
-            build-essential \
-            binutils-aarch64-linux-gnu \
-            cmake \
-            curl \
-            file \
-            gcc-aarch64-linux-gnu \
-            g++-aarch64-linux-gnu \
-            libdrm-dev:arm64 \
-            libgbm-dev:arm64 \
-            libegl1-mesa-dev:arm64 \
-            libgles2-mesa-dev:arm64 \
-            make \
-            patch \
-            pkg-config \
-            python3 \
-            python3-pip \
-            qpdf \
+          apt-get install --yes --no-install-recommends \\
+            ca-certificates \\
+            build-essential \\
+            binutils-aarch64-linux-gnu \\
+            cmake \\
+            curl \\
+            file \\
+            gcc-aarch64-linux-gnu \\
+            g++-aarch64-linux-gnu \\
+            libdrm-dev:arm64 \\
+            libgbm-dev:arm64 \\
+            libegl1-mesa-dev:arm64 \\
+            libgles2-mesa-dev:arm64 \\
+            make \\
+            patch \\
+            pkg-config \\
+            python3 \\
+            python3-pip \\
+            qpdf \\
             zlib1g-dev:arm64
           python3 -m pip install --no-cache-dir 'cmake==3.31.6'
 
@@ -113,9 +122,9 @@ jobs:
 
       - name: Build ermReader
         run: |
-          make ARCH=aarch64 \
-            MUPDF=mupdf/aarch64 \
-            LIBARCHIVE=libarchive/aarch64 \
+          make ARCH=aarch64 \\
+            MUPDF=mupdf/aarch64 \\
+            LIBARCHIVE=libarchive/aarch64 \\
             SDL2_CONFIG="$PWD/sdl2/aarch64/bin/sdl2-config"
 
       - name: Verify AArch64 binary and glibc baseline
