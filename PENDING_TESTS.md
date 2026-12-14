@@ -76,7 +76,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify the strip cache reuses previously rendered rows during small forward and backward scrolls, renders only newly exposed strips, and correctly handles jumps larger than the cache window.
 - [ ] Verify strip-cache invalidation after horizontal panning, zoom/fit changes, rotation, viewport resize, RTL/layout changes, cover offset, and night-mode toggles; no stale pixels may remain.
 - [ ] Verify strip boundaries do not introduce seams, gaps, duplicated rows, or page-warning clipping across page and spread boundaries; repeat with incompatible pairs and a broken middle page.
-- [ ] Confirm the strip cache stays within its 4 MiB allocation budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
+- [ ] Confirm the strip cache stays within its 5 MiB total allocation budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
 - [ ] Test scrolling on the TrimUI Smart Pro / Brick; compare redraw stutter and memory use with the uncached renderer.
 
 ## Phase 4 — Rendering and performance
@@ -169,7 +169,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
-- [ ] Repeat saved-position restoration with dual-page mode enabled, using dual-page mode; verify the restored position is not displaced by the temporary A4 pagination.
+- [ ] Repeat saved-position restoration with dual-page mode enabled, with dual-page mode enabled; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
 - [ ] On EPUB and TXT, toggle single-page / dual-page mode repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
