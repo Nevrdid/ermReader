@@ -235,7 +235,6 @@ int	main( int argc, char *argv[] )
 	rtd.right_to_left = false;
 	rtd.startup_rotation = 0;
 	rtd.startup_rotation_set = false;
-	rtd.fit_method_set = false;
 	rtd.display_rotation = 0;
 	for (i = 1; i < argc; i++)
 	{
@@ -282,8 +281,6 @@ int	main( int argc, char *argv[] )
 				rtd.fit_method = NATURAL;
 			else
 				err = -1;
-			if (!err)
-				rtd.fit_method_set = true;
 		}
 		else if (!strncmp( opt, "rotation=", 9 ))
 		{
