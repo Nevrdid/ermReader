@@ -58,7 +58,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Verify TOC and Help each show one controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check that font size adapts smoothly to the actual hint length and available width, without clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
-## Continuous vertical scrolling prototype
+## Continuous vertical scrolling and strip caching
 
 - [ ] Build the continuous-scrolling branch natively and with the AArch64/ARMHF target toolchains.
 - [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
@@ -73,7 +73,11 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Use a document with a broken or invalid middle page; verify continuous geometry still builds, the failed page shows its placeholder, and scrolling can continue to later pages.
-- [ ] Test scrolling on the TrimUI Smart Pro / Brick; note any visible redraw stutter or excessive memory use before implementing strip/tile raster caching.
+- [ ] Verify the strip cache reuses previously rendered rows during small forward and backward scrolls, renders only newly exposed strips, and correctly handles jumps larger than the cache window.
+- [ ] Verify strip-cache invalidation after horizontal panning, zoom/fit changes, rotation, viewport resize, RTL/layout changes, cover offset, and night-mode toggles; no stale pixels may remain.
+- [ ] Verify strip boundaries do not introduce seams, gaps, duplicated rows, or page-warning clipping across page and spread boundaries; repeat with incompatible pairs and a broken middle page.
+- [ ] Confirm the strip cache stays within its 5 MiB cache budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
+- [ ] Test scrolling on the TrimUI Smart Pro / Brick; compare redraw stutter and memory use with the uncached renderer.
 
 ## Phase 4 — Rendering and performance
 
@@ -165,9 +169,9 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
-- [ ] Repeat saved-position restoration with dual-page mode enabled, using dual-page mode; verify the restored position is not displaced by the temporary A4 pagination.
+- [ ] Repeat saved-position restoration with dual-page mode enabled; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
-- [ ] On EPUB and TXT, toggle single-page / dual-page horizontal repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
+- [ ] On EPUB and TXT, toggle single-page / dual-page mode repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.
