@@ -695,13 +695,12 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 	FILE	*file;
 	char	*path = SettingsPath();
 	char	line[128];
-	bool side_by_side, spread_vertical, cover_page_offset;
+	bool side_by_side, cover_page_offset;
 	
 	if (!rtd || !path)
 		return;
 	
 	side_by_side = rtd->side_by_side != 0;
-	spread_vertical = rtd->spread_vertical;
 	cover_page_offset = rtd->cover_page_offset;
 	file = fopen( path, "r" );
 	if (!file)
@@ -712,7 +711,6 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 		(void)ParseBooleanSetting( line, "night=", &rtd->night );
 		(void)ParseBooleanSetting( line, "right_to_left=", &rtd->right_to_left );
 		(void)ParseBooleanSetting( line, "side_by_side=", &side_by_side );
-		(void)ParseBooleanSetting( line, "spread_vertical=", &spread_vertical );
 		(void)ParseBooleanSetting( line, "cover_page_offset=", &cover_page_offset );
 		(void)ParseBooleanSetting( line, "xbox_layout=", &rtd->xbox_layout );
 		(void)ParseBooleanSetting( line, "face_buttons_rotate=", &rtd->face_buttons_rotate );
@@ -725,7 +723,6 @@ void	ErmReader_LoadSettings( ErmReader_RTD *rtd )
 	
 	fclose( file );
 	rtd->side_by_side = side_by_side ? 1 : 0;
-	rtd->spread_vertical = spread_vertical;
 	rtd->cover_page_offset = cover_page_offset;
 	return;
 }
@@ -740,9 +737,9 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 	
 	{
 		int written = snprintf(content, sizeof(content),
-			"night=%d\nright_to_left=%d\nside_by_side=%d\nspread_vertical=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
+			"night=%d\nright_to_left=%d\nside_by_side=%d\ncover_page_offset=%d\nxbox_layout=%d\nface_buttons_rotate=%d\ntoc_panel_width=%d\nhelp_panel_width=%d\ngui_font_size=%d\nreading_font_size=%d\nreading_font=%s\n",
 			rtd->night ? 1 : 0, rtd->right_to_left ? 1 : 0,
-			rtd->side_by_side ? 1 : 0, rtd->spread_vertical ? 1 : 0,
+			rtd->side_by_side ? 1 : 0,
 			rtd->cover_page_offset ? 1 : 0,
 			rtd->xbox_layout ? 1 : 0, rtd->face_buttons_rotate ? 1 : 0,
 			rtd->toc_panel_width, rtd->help_panel_width,

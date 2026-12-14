@@ -143,7 +143,7 @@ static int g_continuous_view_w = 0, g_continuous_view_h = 0;
 static int g_continuous_rotation = -1;
 static int g_continuous_fit_method = -1;
 static double g_continuous_finescale = -1.0;
-static int g_continuous_spread_mode = -1, g_continuous_spread_vertical = -1;
+static int g_continuous_spread_mode = -1;
 static int g_continuous_cover_offset = -1, g_continuous_rtl = -1;
 static int g_continuous_reading_font_size = -1;
 static char g_continuous_reading_font[128] = "";
@@ -186,7 +186,7 @@ static const char	*g_help_lines[] = {
 	"Hotkey+Right   Rotate page counter-clockwise",
 	"Hotkey+B       Toggle night mode",
 	"Hotkey+X       Toggle cover-page offset",
-	"Hotkey+L1      Cycle single / dual horizontal / dual vertical",
+	"Hotkey+L1      Toggle single / dual-page mode",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
 	"Reading behaviour",
@@ -1686,15 +1686,14 @@ static RState TOCInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 	return TOC;
 }
 
-/* Horizontal spread order follows reading direction; vertical spreads
- * always retain document order. The optional cover offset leaves page 1
- * unpaired, then groups pages 2-3, 4-5, and so on. */
+/* Spread order follows reading direction. The optional cover offset leaves
+ * page 1 unpaired, then groups pages 2-3, 4-5, and so on. */
 static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
 {
-    return !rtd->spread_vertical && rtd->right_to_left;
+    return rtd->right_to_left;
 }
 
-/* Shoulder navigation follows the reader's vertical orientation and
+/* Shoulder navigation follows reader rotation and
  * reading direction. D-pad input is reserved for continuous scrolling. */
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 {
@@ -1711,8 +1710,7 @@ static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 }
 
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
-    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
-    int *vertical);
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh);
 
 #define LOGICAL_SPREAD_DIMENSION_TOLERANCE 24
 
@@ -1722,22 +1720,17 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 {
     ErmReader_Document *doc = rtd->doc;
     double page_w, page_h, fit_w, fit_h, base_scale;
-    int lp, rp, lw, lh, rw, rh, vertical;
+    int lp, rp, lw, lh, rw, rh;
 
     if (rtd->side_by_side && doc->page_count > 0) {
         if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
-            &lw, &lh, &rw, &rh, &vertical))
+            &lw, &lh, &rw, &rh))
             return base_scale;
         ErmReader_PageSize(doc, doc->page_cur, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
             return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
-        if (rtd->spread_vertical) {
-            fit_w = page_w;
-            fit_h = page_h * 2.0;
-        } else {
-            fit_w = page_w * 2.0;
-            fit_h = page_h;
-        }
+        fit_w = page_w * 2.0;
+        fit_h = page_h;
         switch (doc->fit_method) {
             case NATURAL: base_scale = 1.0; break;
             case WIDTH: base_scale = display->w / fit_w; break;
@@ -1829,7 +1822,7 @@ static int ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double f
 }
 /* Logical-coordinate facing-page geometry. The stack preference is kept
  * unchanged across reader rotations: horizontal remains side-by-side and
- * vertical remains top-and-bottom from the user's viewing orientation. */
+ * pages remain side-by-side from the user's viewing orientation. */
 static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	int page, int x1, int y1, int x2)
 {
@@ -1853,8 +1846,7 @@ static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 }
 
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
-    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh,
-    int *vertical)
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh)
 {
     ErmReader_Document *doc = rtd->doc;
     double lpage_w, lpage_h, rpage_w, rpage_h, fit_w, fit_h;
@@ -1875,21 +1867,14 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     }
     if (*lp < 0 || *rp < 0 || *lp >= doc->page_count || *rp >= doc->page_count)
         return 0;
-    *vertical = rtd->spread_vertical;
-    /* Horizontal RTL reverses the visual left/right order; vertical spreads
-     * always retain document order. */
+    /* RTL reverses the visual left/right order. */
     if (LogicalSpreadOrderReversed(rtd)) {
         int page = *lp; *lp = *rp; *rp = page;
     }
     ErmReader_PageSize(doc, *lp, &lpage_w, &lpage_h);
     ErmReader_PageSize(doc, *rp, &rpage_w, &rpage_h);
-    if (*vertical) {
-        fit_w = lpage_w > rpage_w ? lpage_w : rpage_w;
-        fit_h = lpage_h + rpage_h;
-    } else {
-        fit_w = lpage_w + rpage_w;
-        fit_h = lpage_h > rpage_h ? lpage_h : rpage_h;
-    }
+    fit_w = lpage_w + rpage_w;
+    fit_h = lpage_h > rpage_h ? lpage_h : rpage_h;
     if (fit_w <= 0 || fit_h <= 0) return 0;
     switch (doc->fit_method) {
         case NATURAL: base_scale = 1.0; break;
@@ -1907,8 +1892,7 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     if (db_device_size(doc->doc, *lp, (float)base_scale, &check_lw, &check_lh)
         || db_device_size(doc->doc, *rp, (float)base_scale, &check_rw, &check_rh))
         return 0;
-    if ((!*vertical && abs(check_lh - check_rh) > LOGICAL_SPREAD_DIMENSION_TOLERANCE)
-        || (*vertical && abs(check_lw - check_rw) > LOGICAL_SPREAD_DIMENSION_TOLERANCE))
+    if (abs(check_lh - check_rh) > LOGICAL_SPREAD_DIMENSION_TOLERANCE)
         return 0;
 
     *scale = base_scale * doc->finescale;
@@ -1928,7 +1912,7 @@ static int SetPageEntryPosition(ErmReader_RTD *rtd, SDL_Surface *display,
     int page_delta)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, spread_w, spread_h;
+    int lp, rp, lw, lh, rw, rh, spread_w, spread_h;
     int lx, ly, rx, ry, target_x, target_y, target_w;
     int max_x, max_y, choose_left, enter_right;
     double scale;
@@ -1942,7 +1926,7 @@ static int SetPageEntryPosition(ErmReader_RTD *rtd, SDL_Surface *display,
     doc->xoffset = doc->yoffset = 0;
 
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
     {
         int page_w, page_h;
         scale = LogicalPDFPageScale(rtd, display);
@@ -1959,31 +1943,13 @@ static int SetPageEntryPosition(ErmReader_RTD *rtd, SDL_Surface *display,
         return 1;
     }
 
-    spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    spread_h = vertical ? lh + rh : (lh > rh ? lh : rh);
-
-    /* Preserve the existing choice of the upper page in vertical spreads;
-     * for horizontal spreads, the two pages share the same top-entry row. */
-    if (vertical)
-    {
-        lx = (spread_w - lw) / 2;
-        ly = 0;
-        rx = (spread_w - rw) / 2;
-        ry = lh;
-    }
-    else
-    {
-        lx = 0;
-        ly = (spread_h - lh) / 2;
-        rx = lw;
-        ry = (spread_h - rh) / 2;
-    }
-
-    if (vertical)
-        choose_left = ly < ry || (ly == ry && (rtd->right_to_left
-            ? lx <= rx : lx >= rx));
-    else
-        choose_left = !enter_right;
+    spread_w = lw + rw;
+    spread_h = lh > rh ? lh : rh;
+    lx = 0;
+    ly = (spread_h - lh) / 2;
+    rx = lw;
+    ry = (spread_h - rh) / 2;
+    choose_left = !enter_right;
 
     if (choose_left)
     {
@@ -2015,13 +1981,13 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
     ErmReader_Document *doc = rtd->doc;
     int current_start = doc->page_cur;
     int current_end = doc->page_cur;
-    int lp, rp, lw, lh, rw, rh, vertical, target_page;
+    int lp, rp, lw, lh, rw, rh, target_page;
     double scale;
 
     if (!page_delta)
         return 0;
     if (GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
     {
         current_start = lp < rp ? lp : rp;
         current_end = lp > rp ? lp : rp;
@@ -2036,7 +2002,7 @@ static int LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display,
 static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, spread_w, max_x;
+    int lp, rp, lw, lh, rw, rh, spread_w, max_x;
     int dx = 0, old_x, proposed_x, step;
     double scale;
 
@@ -2046,10 +2012,10 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
         default: return 0;
     }
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
         return ScrollLogicalPDFPage(rtd, display, button);
 
-    spread_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
+    spread_w = lw + rw;
     max_x = spread_w > display->w ? spread_w - display->w : 0;
     old_x = doc->xoffset < 0 ? 0 : (doc->xoffset > max_x ? max_x : doc->xoffset);
     doc->xoffset = old_x;
@@ -2066,14 +2032,14 @@ static int ScrollLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, Uint
 static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor)
 {
     ErmReader_Document *doc = rtd->doc;
-    int lp, rp, lw, lh, rw, rh, vertical, old_w, old_h, new_w, new_h, max_x, max_y;
+    int lp, rp, lw, lh, rw, rh, old_w, old_h, new_w, new_h, max_x, max_y;
     double scale, old_scale, old_fs = doc->finescale, anchor_x, anchor_y;
     int old_x = doc->xoffset, old_y = doc->yoffset;
     if (!GetLogicalSpreadMetrics(rtd, display, &old_scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical))
+        &lw, &lh, &rw, &rh))
         return ZoomLogicalPDFPage(rtd, display, factor);
-    old_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    old_h = vertical ? lh + rh : (lh > rh ? lh : rh);
+    old_w = lw + rw;
+    old_h = lh > rh ? lh : rh;
     anchor_x = old_x + display->w / 2.0
         - (old_w < display->w ? (display->w - old_w) / 2.0 : 0);
     anchor_y = old_y + display->h / 2.0
@@ -2083,15 +2049,15 @@ static int ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double
     if (doc->finescale > 20.0) doc->finescale = 20.0;
     if (doc->finescale == old_fs) return 0;
     if (!GetLogicalSpreadMetrics(rtd, display, &scale, &lp, &rp,
-        &lw, &lh, &rw, &rh, &vertical)) {
+        &lw, &lh, &rw, &rh)) {
         doc->finescale = old_fs; return 0;
     }
     /* The anchor is measured in old spread pixels; convert it to the new
      * scale before deriving offsets, otherwise zoom shifts the viewed point. */
     anchor_x *= scale / old_scale;
     anchor_y *= scale / old_scale;
-    new_w = vertical ? (lw > rw ? lw : rw) : lw + rw;
-    new_h = vertical ? lh + rh : (lh > rh ? lh : rh);
+    new_w = lw + rw;
+    new_h = lh > rh ? lh : rh;
     doc->xoffset = (int)(anchor_x - display->w / 2.0
         + (new_w < display->w ? (display->w - new_w) / 2.0 : 0) + 0.5);
     doc->yoffset = (int)(anchor_y - display->h / 2.0
@@ -2155,7 +2121,7 @@ static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
  * two individual virtual slots, each using the dual-page slot scale. */
 static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	int page, int pages[2], int widths[2], int heights[2],
-	int *count, int *spread_w, int *spread_h, int *vertical, double *scale)
+	int *count, int *spread_w, int *spread_h, double *scale)
 {
 	ErmReader_Document *doc = rtd->doc;
 	int saved_page = doc->page_cur;
@@ -2165,14 +2131,14 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	doc->page_cur = page;
 	if (rtd->side_by_side && doc->page_count > 1
 		&& GetLogicalSpreadMetrics(rtd, display, scale, &lp, &rp,
-			&lw, &lh, &rw, &rh, vertical))
+			&lw, &lh, &rw, &rh))
 	{
 		pages[0] = lp; pages[1] = rp;
 		widths[0] = lw; widths[1] = rw;
 		heights[0] = lh; heights[1] = rh;
 		*count = 2;
-		*spread_w = *vertical ? (lw > rw ? lw : rw) : lw + rw;
-		*spread_h = *vertical ? lh + rh : (lh > rh ? lh : rh);
+		*spread_w = lw + rw;
+		*spread_h = lh > rh ? lh : rh;
 		result = 1;
 	}
 	else
@@ -2196,7 +2162,6 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 		widths[1] = heights[1] = 0;
 		*count = 1;
 		*spread_w = w; *spread_h = h;
-		*vertical = 0;
 		result = 1;
 	}
 	doc->page_cur = saved_page;
@@ -2216,7 +2181,7 @@ static void InvalidateContinuousGeometry(void)
 static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 {
 	ErmReader_Document *doc = rtd->doc;
-	int page, count, pages[2], widths[2], heights[2], spread_w, spread_h, vertical;
+	int page, count, pages[2], widths[2], heights[2], spread_w, spread_h;
 	double scale, y = 0.0;
 	int changed = !g_continuous_pages
 		|| g_continuous_page_count != doc->page_count
@@ -2225,7 +2190,6 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 		|| g_continuous_fit_method != (int)doc->fit_method
 		|| g_continuous_finescale != doc->finescale
 		|| g_continuous_spread_mode != rtd->side_by_side
-		|| g_continuous_spread_vertical != rtd->spread_vertical
 		|| g_continuous_cover_offset != rtd->cover_page_offset
 		|| g_continuous_rtl != rtd->right_to_left
 		|| g_continuous_reading_font_size != rtd->reading_font_size
@@ -2245,7 +2209,7 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 	{
 		int i, next_page;
 		if (!GetContinuousGroup(rtd, display, page, pages, widths, heights,
-			&count, &spread_w, &spread_h, &vertical, &scale))
+			&count, &spread_w, &spread_h, &scale))
 		{
 			free(g_continuous_pages);
 			g_continuous_pages = NULL;
@@ -2264,11 +2228,6 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 			{
 				g->x_in_spread = 0;
 				g->y_in_spread = 0;
-			}
-			else if (vertical)
-			{
-				g->x_in_spread = (spread_w - widths[i]) / 2;
-				g->y_in_spread = i == 0 ? 0 : heights[0];
 			}
 			else
 			{
@@ -2292,7 +2251,6 @@ static int EnsureContinuousGeometry(ErmReader_RTD *rtd, SDL_Surface *display)
 	g_continuous_fit_method = (int)doc->fit_method;
 	g_continuous_finescale = doc->finescale;
 	g_continuous_spread_mode = rtd->side_by_side;
-	g_continuous_spread_vertical = rtd->spread_vertical;
 	g_continuous_cover_offset = rtd->cover_page_offset;
 	g_continuous_rtl = rtd->right_to_left;
 	g_continuous_reading_font_size = rtd->reading_font_size;
@@ -2492,10 +2450,10 @@ static void RenderLogicalPageIndicator(SDL_Surface *display, ErmReader_RTD *rtd,
 	SDL_Rect box;
 	Uint32 bg = SDL_MapRGB(display->format, 0x30, 0x30, 0x30);
 	if (rtd->side_by_side && doc->page_count > 1) {
-		int lp, rp, lw, lh, rw, rh, vertical;
+		int lp, rp, lw, lh, rw, rh;
 		double scale;
 		if (GetLogicalSpreadMetrics(rtd, display, &scale,
-			&lp, &rp, &lw, &lh, &rw, &rh, &vertical)) {
+			&lp, &rp, &lw, &lh, &rw, &rh)) {
 			first = lp < rp ? lp : rp;
 			last = lp > rp ? lp : rp;
 		}
@@ -2527,13 +2485,9 @@ static int LayoutDocumentForViewport(ErmReader_RTD *rtd, SDL_Surface *display)
 	doc = rtd->doc;
 	layout_w = display->w * 0.75f;
 	layout_h = display->h * 0.75f;
-	/* In a spread, each EPUB page must be laid out for its own slot. */
-	if (rtd->side_by_side) {
-		if (rtd->spread_vertical)
-			layout_h *= 0.5f;
-		else
-			layout_w *= 0.5f;
-	}
+	/* In a horizontal spread, each EPUB page uses half the viewport width. */
+	if (rtd->side_by_side)
+		layout_w *= 0.5f;
 	page = doc->page_cur;
 	count = db_layout(doc->doc, &page, layout_w, layout_h,
 		(float)(rtd->reading_font_size >= 8 && rtd->reading_font_size <= 32
@@ -2894,13 +2848,13 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	int x, y;
 	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
 	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[10][96], gui_size[24], reading_font[128];
-	const char *labels[10] = {
+	char row_text[9][96], gui_size[24], reading_font[128];
+	const char *labels[9] = {
 		"Night mode", "Reading direction", "Dual-page mode",
-		"Spread orientation", "Cover-page offset", "Reading font family",
-		"Page fit", "Controller layout", "Rotate face buttons", "GUI font size"
+		"Cover-page offset", "Reading font family", "Page fit",
+		"Controller layout", "Rotate face buttons", "GUI font size"
 	};
-	const char *values[10];
+	const char *values[9];
 
 	if (panel_w < GuiScale(360)) panel_w = display->w - GuiScale(24);
 	if (panel_w > GuiScale(560)) panel_w = GuiScale(560);
@@ -2910,21 +2864,20 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 	row_y = y + GuiScale(78);
 
 	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
-	values[9] = gui_size;
+	values[8] = gui_size;
 	snprintf(reading_font, sizeof(reading_font), "%s",
 		db_is_reflowable(doc->doc)
 			? (db_get_reading_font() ? db_get_reading_font() : "Default")
 			: "Not available");
-	values[5] = reading_font;
+	values[4] = reading_font;
 	values[0] = rtd->night ? "On" : "Off";
 	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
 	values[2] = rtd->side_by_side ? "On" : "Off";
-	values[3] = rtd->spread_vertical ? "Vertical" : "Horizontal";
-	values[4] = rtd->cover_page_offset ? "On" : "Off";
-	values[6] = doc->fit_method == HEIGHT ? "Height"
+	values[3] = rtd->cover_page_offset ? "On" : "Off";
+	values[5] = doc->fit_method == HEIGHT ? "Height"
 		: doc->fit_method == PAGE ? "Page" : "Width";
-	values[7] = rtd->xbox_layout ? "Xbox" : "Nintendo";
-	values[8] = rtd->face_buttons_rotate ? "On" : "Off";
+	values[6] = rtd->xbox_layout ? "Xbox" : "Nintendo";
+	values[7] = rtd->face_buttons_rotate ? "On" : "Off";
 
 	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
 	SDL_FillRect(display, &panel,
@@ -2939,10 +2892,10 @@ static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
 
 	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
 		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 10; i++) {
+	for (i = 0; i < 9; i++) {
 		int item_y = row_y + i * row_gap;
-		int disabled = ((i == 3 || i == 4) && !rtd->side_by_side)
-			|| (i == 5 && !db_is_reflowable(doc->doc));
+		int disabled = (i == 3 && !rtd->side_by_side)
+			|| (i == 4 && !db_is_reflowable(doc->doc));
 		Uint8 color = disabled ? 0x70 : 0xD8;
 		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
 			labels[i], values[i]);
@@ -3001,12 +2954,12 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 		return MAIN_MENU;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
-		g_options_selection = (g_options_selection + 9) % 10;
+		g_options_selection = (g_options_selection + 8) % 9;
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
 	if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
-		g_options_selection = (g_options_selection + 1) % 10;
+		g_options_selection = (g_options_selection + 1) % 9;
 		*flags |= FLAG_OVERLAY;
 		return OPTIONS;
 	}
@@ -3036,17 +2989,10 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 		case 3:
 			if (!rtd->side_by_side) break;
-			rtd->spread_vertical = !rtd->spread_vertical;
-			doc->xoffset = doc->yoffset = 0;
-			if (LayoutDocumentForViewport(rtd, display))
-				*flags |= FLAG_QUIT;
-			break;
-		case 4:
-			if (!rtd->side_by_side) break;
 			rtd->cover_page_offset = !rtd->cover_page_offset;
 			doc->xoffset = doc->yoffset = 0;
 			break;
-		case 5:
+		case 4:
 			if (!db_is_reflowable(doc->doc)) break;
 			if (db_cycle_reading_font(direction) == 0) {
 				const char *family = db_get_reading_font();
@@ -3056,7 +3002,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 					*flags |= FLAG_QUIT;
 			}
 			break;
-		case 6:
+		case 5:
 			if (direction > 0)
 				doc->fit_method = doc->fit_method == WIDTH ? HEIGHT
 					: doc->fit_method == HEIGHT ? PAGE : WIDTH;
@@ -3066,13 +3012,13 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			doc->finescale = 1;
 			doc->xoffset = doc->yoffset = 0;
 			break;
-		case 7:
+		case 6:
 			rtd->xbox_layout = !rtd->xbox_layout;
 			break;
-		case 8:
+		case 7:
 			rtd->face_buttons_rotate = !rtd->face_buttons_rotate;
 			break;
-		case 9:
+		case 8:
 			rtd->gui_font_size += direction * 2;
 			if (rtd->gui_font_size < 14) rtd->gui_font_size = 14;
 			if (rtd->gui_font_size > 30) rtd->gui_font_size = 30;
@@ -3082,9 +3028,9 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			break;
 	}
 	ErmReader_SaveSettings(rtd);
-	if (g_options_selection == 6)
+	if (g_options_selection == 5)
 		ErmReader_SaveDocumentState(doc);
-	if (g_options_selection <= 6)
+	if (g_options_selection <= 5)
 		*flags |= FLAG_RENDER;
 	else
 		*flags |= FLAG_OVERLAY;
@@ -3292,18 +3238,9 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			*flags |= FLAG_RENDER;
 			break;
 		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-			if (!rtd->side_by_side) {
-				rtd->side_by_side = 1;
-				rtd->spread_vertical = false;
-				ShowActionMessage("Dual-page horizontal");
-			} else if (!rtd->spread_vertical) {
-				rtd->spread_vertical = true;
-				ShowActionMessage("Dual-page vertical");
-			} else {
-				rtd->side_by_side = 0;
-				rtd->spread_vertical = false;
-				ShowActionMessage("Single-page mode");
-			}
+			rtd->side_by_side = !rtd->side_by_side;
+			ShowActionMessage(rtd->side_by_side
+				? "Dual-page mode" : "Single-page mode");
 			doc->xoffset = doc->yoffset = 0;
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
@@ -3534,11 +3471,11 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 				{
 					if (rtd->side_by_side && rtd->doc->page_count > 1)
 					{
-						int lp, rp, lw, lh, rw, rh, vertical, group_end;
+						int lp, rp, lw, lh, rw, rh, group_end;
 						double scale;
 						group_end = rtd->doc->page_cur;
 						if (GetLogicalSpreadMetrics(rtd, DrawSurface(), &scale,
-							&lp, &rp, &lw, &lh, &rw, &rh, &vertical))
+							&lp, &rp, &lw, &lh, &rw, &rh))
 							group_end = lp > rp ? lp : rp;
 						if (failed_page > group_end) group_end = failed_page;
 						if (group_end + 1 < rtd->doc->page_count)

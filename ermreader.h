@@ -62,7 +62,6 @@ typedef struct {
 	unsigned char side_by_side;
 	bool night;
 	bool right_to_left;
-	bool spread_vertical;
 	bool cover_page_offset;
 	/* Controller face-button convention; false = Nintendo, true = Xbox. */
 	bool xbox_layout;

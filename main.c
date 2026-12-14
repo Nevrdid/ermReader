@@ -228,7 +228,6 @@ int	main( int argc, char *argv[] )
 	rtd.gui_font_size = 21;
 	rtd.reading_font_size = 12;
 	rtd.reading_font[0] = '\0';
-	rtd.spread_vertical = false;
 	rtd.cover_page_offset = false;
 	rtd.xbox_layout = true;
 	rtd.face_buttons_rotate = false;
