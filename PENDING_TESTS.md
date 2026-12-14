@@ -76,7 +76,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify the strip cache reuses previously rendered rows during small forward and backward scrolls, renders only newly exposed strips, and correctly handles jumps larger than the cache window.
 - [ ] Verify strip-cache invalidation after horizontal panning, zoom/fit changes, rotation, viewport resize, RTL/layout changes, cover offset, and night-mode toggles; no stale pixels may remain.
 - [ ] Verify strip boundaries do not introduce seams, gaps, duplicated rows, or page-warning clipping across page and spread boundaries; repeat with incompatible pairs and a broken middle page.
-- [ ] Confirm the strip cache stays within its 5 MiB total allocation budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
+- [ ] Confirm the strip cache stays within its 5 MiB cache budget on representative display sizes and falls back to uncached rendering when over budget or allocation fails.
 - [ ] Test scrolling on the TrimUI Smart Pro / Brick; compare redraw stutter and memory use with the uncached renderer.
 
 ## Phase 4 — Rendering and performance
