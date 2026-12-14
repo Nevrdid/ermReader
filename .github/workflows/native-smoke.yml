@@ -1,0 +1,164 @@
+name: Build and test ermReader
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep only the newest run active for each PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-smoke:
+    name: Native headless smoke tests
+    # Draft PRs are skipped until they are marked ready for review.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential \
+            cmake \
+            curl \
+            libsdl2-dev \
+            patch \
+            python3 \
+            qpdf
+
+      - name: Build static libarchive
+        run: ARCH=native ./build-libarchive.sh
+
+      - name: Build MuPDF
+        run: ARCH=native ./build-mupdf.sh
+
+      - name: Build ermReader and run headless smoke tests
+        run: |
+          make ARCH=native \
+            MUPDF=mupdf/native \
+            LIBARCHIVE=libarchive/native \
+            SDL2_CONFIG="$(command -v sdl2-config)" \
+            smoke
+
+  aarch64-device-build:
+    name: AArch64 device build (Ubuntu 20.04)
+    # Device builds are intentionally limited to main and manual dispatches from main.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:20.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install AArch64 cross-build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          dpkg --add-architecture arm64
+          # Ubuntu publishes ARM64 packages on ports.ubuntu.com, not archive/security.ubuntu.com.
+          sed -i 's|^deb http://archive.ubuntu.com/ubuntu|deb [arch=amd64] http://archive.ubuntu.com/ubuntu|' /etc/apt/sources.list
+          sed -i 's|^deb http://security.ubuntu.com/ubuntu|deb [arch=amd64] http://security.ubuntu.com/ubuntu|' /etc/apt/sources.list
+          cat > /etc/apt/sources.list.d/arm64-ports.list <<'EOF'
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-updates main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-backports main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-security main restricted universe multiverse
+          EOF
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            ca-certificates \
+            build-essential \
+            binutils-aarch64-linux-gnu \
+            cmake \
+            curl \
+            file \
+            gcc-aarch64-linux-gnu \
+            g++-aarch64-linux-gnu \
+            libdrm-dev:arm64 \
+            libgbm-dev:arm64 \
+            libegl1-mesa-dev:arm64 \
+            libgles2-mesa-dev:arm64 \
+            make \
+            patch \
+            pkg-config \
+            python3 \
+            python3-pip \
+            qpdf \
+            zlib1g-dev:arm64
+          python3 -m pip install --no-cache-dir 'cmake==3.31.6'
+
+      - name: Configure cross pkg-config
+        run: |
+          echo 'PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig' >> "$GITHUB_ENV"
+          echo 'PKG_CONFIG_SYSROOT_DIR=/' >> "$GITHUB_ENV"
+          echo 'CROSS_COMPILE=aarch64-linux-gnu-' >> "$GITHUB_ENV"
+
+      - name: Build SDL2 for KMSDRM and GLES2
+        run: ARCH=aarch64 ./build-sdl2.sh
+
+      - name: Build static libarchive
+        run: ARCH=aarch64 ./build-libarchive.sh
+
+      - name: Build MuPDF
+        run: ARCH=aarch64 ./build-mupdf.sh
+
+      - name: Build ermReader
+        run: |
+          make ARCH=aarch64 \
+            MUPDF=mupdf/aarch64 \
+            LIBARCHIVE=libarchive/aarch64 \
+            SDL2_CONFIG="$PWD/sdl2/aarch64/bin/sdl2-config"
+
+      - name: Verify AArch64 binary and glibc baseline
+        run: |
+          file ermReader
+          readelf -h ermReader | grep -E 'Class:|Machine:'
+          max_glibc=$(readelf --version-info ermReader | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -Vu | tail -n 1)
+          if [ -z "$max_glibc" ] || ! dpkg --compare-versions "$max_glibc" le 2.31; then
+            echo "Unexpected glibc symbol version: ${max_glibc:-none} (Ubuntu 20.04 baseline is 2.31)." >&2
+            exit 1
+          fi
+
+      - name: Package device build
+        run: |
+          mkdir -p dist/ermReader-aarch64/lib
+          cp ermReader dist/ermReader-aarch64/
+          cp -L sdl2/aarch64/lib/libSDL2-2.0.so.0 dist/ermReader-aarch64/lib/
+          cat > dist/ermReader-aarch64/run-ermreader <<'EOF'
+          #!/bin/sh
+          HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+          LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$HERE/ermReader" "$@"
+          EOF
+          chmod 755 dist/ermReader-aarch64/run-ermreader
+          tar -czf ermReader-aarch64-ubuntu20.04.tar.gz -C dist ermReader-aarch64
+
+      - name: Upload AArch64 device package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ermReader-aarch64-ubuntu20.04
+          path: ermReader-aarch64-ubuntu20.04.tar.gz
+          if-no-files-found: error
+          retention-days: 30

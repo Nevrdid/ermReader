@@ -128,7 +128,7 @@ FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=
 FONTS="-DTOFU -DTOFU_CJK -DTOFU_EMOJI -DTOFU_HISTORIC -DTOFU_SYMBOL"
 OPT="-O2 -ffunction-sections -fdata-sections $ARCHFLAGS"
 [ "$CLEAN" = 1 ] && rm -rf "$BUILD_OUT"
-make -j"$(nproc)" build=release OS=Linux CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" LD="$LD" OBJCOPY="$OBJCOPY" HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_LIBCRYPTO=no USE_SYSTEM_LIBS=no archive=yes USE_SYSTEM_LIBARCHIVE=yes SYS_LIBARCHIVE_CFLAGS="-I$LIBARCHIVE_PREFIX/include" SYS_LIBARCHIVE_LIBS="-L$LIBARCHIVE_PREFIX/lib -larchive" XCFLAGS="$OPT $FEATURES $FONTS" libs
+make -j"$(nproc)" build=release OS=Linux CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" LD="$LD" OBJCOPY="$OBJCOPY" HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_LIBCRYPTO=no USE_SYSTEM_LIBS=no archive=yes HAVE_SYS_LIBARCHIVE=yes SYS_LIBARCHIVE_CFLAGS="-I$LIBARCHIVE_PREFIX/include" SYS_LIBARCHIVE_LIBS="-L$LIBARCHIVE_PREFIX/lib -larchive" XCFLAGS="$OPT $FEATURES $FONTS" libs
 if [ ! -f "$BUILD_OUT/libmupdf.a" ] || [ ! -f "$BUILD_OUT/libmupdf-third.a" ]; then
  echo "MuPDF archive-enabled build outputs not found under $BUILD_OUT." >&2
  exit 1
