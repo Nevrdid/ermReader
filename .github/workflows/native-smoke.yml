@@ -61,6 +61,9 @@ jobs:
             SDL2_CONFIG="$(command -v sdl2-config)" \
             smoke
 
+      - name: Test binary package license notice collection
+        run: sh tests/package-third-party-notices.sh
+
   aarch64-device-build:
     name: AArch64 device build (Ubuntu 20.04)
     # Device builds are intentionally limited to main and manual dispatches from main.
