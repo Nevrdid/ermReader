@@ -78,7 +78,6 @@ typedef struct {
 	/* Explicit command-line startup overrides; applied after restoring document state. */
 	int startup_rotation;
 	bool startup_rotation_set;
-	bool fit_method_set;
 	int display_rotation;
 } ErmReader_RTD;
 
