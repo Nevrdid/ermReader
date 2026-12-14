@@ -80,8 +80,8 @@ fonts = os.path.join(root, "fonts")
 os.makedirs(fonts, exist_ok=True)
 name_table = struct.pack(">HHH", 0, 1, 18)
 name_table += struct.pack(">HHHHHH", 3, 1, 0x0409, 1, 2, 0)
-name_table += b"\\xD8\\x00"
-font_header = b"\\x00\\x01\\x00\\x00" + struct.pack(">HHHH", 1, 0, 0, 0)
+name_table += bytes([0xD8, 0x00])
+font_header = struct.pack(">IHHHH", 0x00010000, 1, 0, 0, 0)
 font_directory = b"name" + struct.pack(">III", 0, 28, len(name_table))
 with open(os.path.join(fonts, "malformed.ttf"), "wb") as stream:
     stream.write(font_header + font_directory + name_table)
@@ -226,7 +226,7 @@ python3 - "$OUT" <<'PYFONT' || fail "malformed font name was not replaced with U
 import sys
 with open(sys.argv[1], "rb") as stream:
     output = stream.read()
-if b"\\xef\\xbf\\xbd" not in output:
+if bytes([0xEF, 0xBF, 0xBD]) not in output:
     raise SystemExit(1)
 try:
     output.decode("utf-8")
