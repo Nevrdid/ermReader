@@ -171,6 +171,8 @@ static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 static int	g_help_scroll = 0;
 
+static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
+
 static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
@@ -180,7 +182,6 @@ static const char	*g_help_lines[] = {
 	"L1 / R1        Previous / next in reading order",
 	"L2 / R2        Jump -10 / +10 pages (optional)",
 	"Start          Open main menu",
-	"TOC: L1/R1 narrow/widen; Help: L1/R1 widen/narrow (20-100%)",
 	"Select         Open table of contents",
 	"B              Exit reader / close menu or panel",
 	"Guide          Exit / dismiss overlay (optional)",
@@ -205,15 +206,6 @@ static const char	*g_help_lines[] = {
 	"Cover offset: page 1 alone, then 2-3, 4-5, etc.",
 	"Rotate the reader to match the handheld orientation",
 	"",
-	"In document TOC",
-	"",
-	"Up/Down        Move selection",
-	"Left/Right     Collapse / expand sections",
-	"A              Jump to selected section",
-	"Y              Find current section",
-	"B / Hotkey     Close TOC",
-	"Start          Close TOC",
-	"",
 	"Optional controls",
 	"",
 	"Layout: -controller-layout=nintendo|xbox",
@@ -225,10 +217,10 @@ static const char	*g_help_lines[] = {
 	"License: AGPL-3.0-only",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
-#define HELP_SECTION_COUNT 6
-#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 15
-#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 16
-static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false, false };
+#define HELP_SECTION_COUNT 5
+#define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 14
+#define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 15
+static bool g_help_section_open[HELP_SECTION_COUNT] = { false, false, false, false, false };
 static int g_help_selected = 0;
 static bool g_help_reflowable_document = false;
 
@@ -238,9 +230,8 @@ static int HelpSectionForLine(int line)
 	if (!strcmp(title, "Game controller controls")) return 0;
 	if (!strcmp(title, "Combo shortcuts (Hotkey: Select)")) return 1;
 	if (!strcmp(title, "Reading behaviour")) return 2;
-	if (!strcmp(title, "In document TOC")) return 3;
-	if (!strcmp(title, "Optional controls")) return 4;
-	if (!strcmp(title, "About ermReader")) return 5;
+	if (!strcmp(title, "Optional controls")) return 3;
+	if (!strcmp(title, "About ermReader")) return 4;
 	return -1;
 }
 
@@ -1475,16 +1466,16 @@ static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
 	if (button == SDL_CONTROLLER_BUTTON_X)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			zoomed = ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
 		else
-			zoomed = ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
+			zoomed = ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
 	}
 	else if (button == SDL_CONTROLLER_BUTTON_Y)
 	{
 		if (rtd->side_by_side && rtd->doc->page_count > 1)
-			zoomed = ZoomLogicalPDFSpread(rtd, display, rtd->zoomstep);
+			zoomed = ZoomLogicalPDFSpread(rtd, display, 1.0 / rtd->zoomstep);
 		else
-			zoomed = ZoomLogicalPDFPage(rtd, display, rtd->zoomstep);
+			zoomed = ZoomLogicalPDFPage(rtd, display, 1.0 / rtd->zoomstep);
 	}
 	if (zoomed)
 	{
@@ -1512,6 +1503,48 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 {
 	return (Uint8)ermreader_map_controller_button(button, rtd->doc->rotation,
 		rtd->xbox_layout, rtd->face_buttons_rotate, g_hotkey_button_held);
+}
+
+/* Help labels describe the physical face buttons that reach each logical
+ * action after applying the user's controller layout and rotation settings. */
+static const char *HelpPhysicalFaceButton(ErmReader_RTD *rtd, int logical_button)
+{
+	int physical = ermreader_physical_button_for_logical(logical_button,
+		rtd->doc->rotation, rtd->xbox_layout, rtd->face_buttons_rotate);
+
+	switch (physical)
+	{
+		case SDL_CONTROLLER_BUTTON_A: return "A";
+		case SDL_CONTROLLER_BUTTON_B: return "B";
+		case SDL_CONTROLLER_BUTTON_X: return "X";
+		case SDL_CONTROLLER_BUTTON_Y: return "Y";
+		default: return "?";
+	}
+}
+
+static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size)
+{
+	const char *a = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_A);
+	const char *b = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_B);
+	const char *x = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_X);
+
+	switch (line)
+	{
+		case 3:
+			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
+			return buffer;
+		case 9:
+			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
+			return buffer;
+		case 18:
+			snprintf(buffer, size, "Hotkey+%-7s Toggle night mode", b);
+			return buffer;
+		case 19:
+			snprintf(buffer, size, "Hotkey+%-7s Toggle cover-page offset", x);
+			return buffer;
+		default:
+			return g_help_lines[line];
+	}
 }
 
 static void	TOCStepSel( int dir )
@@ -2983,10 +3016,11 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		int y = y0 + i * line_h;
 		int section;
 		const char *line;
+		char source_line_text[256];
 		char display_line[256];
 		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
 		if (source_line < 0) continue;
-		line = g_help_lines[source_line];
+		line = HelpLineText(rtd, source_line, source_line_text, sizeof(source_line_text));
 		section = HelpSectionForLine(source_line);
 		if (section >= 0)
 		{
@@ -3873,7 +3907,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 					}
 					break;
 				}
-				case SDL_CONTROLLERBUTTONUP:
+						case SDL_CONTROLLERBUTTONUP:
 				{
 					Uint8 button = MapControllerButton(rtd, event.cbutton.button);
 					if (button == READER_HOTKEY_BUTTON)
