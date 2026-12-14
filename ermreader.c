@@ -339,10 +339,10 @@ static bool LoadDocumentState(ErmReader_Document *doc)
     return true;
 }
 
-/* Write through a private temporary file, sync its contents, then atomically
- * replace the destination. Syncing the parent directory makes the rename
- * durable across a sudden power loss on filesystems that support it. */
-static void AtomicWriteText( const char *path, const char *content )
+/* Replace a text file atomically through a private temporary file. Periodic
+ * state writes omit fsync to avoid blocking on slow storage; lifecycle writes
+ * sync both file contents and the parent directory for power-loss durability. */
+static void AtomicWriteText( const char *path, const char *content, bool durable )
 {
 	char temporary[PATH_MAX + 128], directory[PATH_MAX + 64], *slash;
 	int fd, dirfd;
@@ -364,7 +364,7 @@ static void AtomicWriteText( const char *path, const char *content )
 	}
 	length = strlen( content );
 	if (fwrite( content, 1, length, file ) != length
-		|| fflush( file ) || fsync( fileno( file )))
+		|| fflush( file ) || (durable && fsync( fileno( file ))))
 	{
 		fclose( file );
 		unlink( temporary );
@@ -380,6 +380,9 @@ static void AtomicWriteText( const char *path, const char *content )
 		unlink( temporary );
 		return;
 	}
+
+	if (!durable)
+		return;
 
 	if (snprintf( directory, sizeof( directory ), "%s", path ) >= (int)sizeof( directory ))
 		return;
@@ -402,7 +405,7 @@ static void AtomicWriteText( const char *path, const char *content )
 	}
 }
 
-static void SaveDocumentState(ErmReader_Document *doc)
+static void SaveDocumentState(ErmReader_Document *doc, bool durable)
 {
     char path[PATH_MAX + 64], content[9000];
     double scale;
@@ -417,12 +420,12 @@ static void SaveDocumentState(ErmReader_Document *doc)
         ((doc->rotation % 4) + 4) % 4,
         doc->fit_method >= NATURAL && doc->fit_method <= PAGE ? (int)doc->fit_method : WIDTH) >= (int)sizeof(content))
         return;
-    AtomicWriteText(path, content);
+    AtomicWriteText(path, content, durable);
 }
 
 void ErmReader_SaveDocumentState( ErmReader_Document *doc )
 {
-	SaveDocumentState( doc );
+	SaveDocumentState( doc, false );
 }
 
 static void	RestoreLastPage( ErmReader_Document *doc )
@@ -566,7 +569,7 @@ void	ErmReader_Close( ErmReader_RTD *rtd )
 	if (!rtd || !rtd->doc)
 		return;
 	doc = rtd->doc;
-	SaveDocumentState( doc );
+	SaveDocumentState( doc, true );
 	db_close( doc->doc );
 	free( doc->uri );
 	free( doc );
@@ -578,7 +581,7 @@ void	ErmReader_SaveAllLastPages( ErmReader_RTD *rtd )
 	if (!rtd)
 		return;
 	if (rtd->doc)
-		SaveDocumentState( rtd->doc );
+		SaveDocumentState( rtd->doc, true );
 	
 	ErmReader_SaveSettings( rtd );
 	return;
@@ -748,7 +751,7 @@ void	ErmReader_SaveSettings( ErmReader_RTD *rtd )
 		if (written < 0 || (size_t)written >= sizeof(content))
 			return;
 	}
-	AtomicWriteText(path, content);
+	AtomicWriteText(path, content, true);
 	return;
 }
 
