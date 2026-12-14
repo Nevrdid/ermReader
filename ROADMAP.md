@@ -48,7 +48,6 @@ This file describes work that is still ahead. Completed features and implementat
 - Compare performance against the last known-good build using the same PDF, spread layout, zoom level, and device settings.
 - Expose anti-aliasing as an `-aa=` option and verify its effect.
 - Make render-failure diagnostics actionable and bounded: log once per page, add timestamps and a log-size/rotation policy, and keep README claims aligned with actual behaviour.
-- Make `-step` accept documented decimal values, or revise the documented syntax/default to match the parser.
 
 ## Phase 5 — Reader features
 
