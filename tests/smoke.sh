@@ -99,9 +99,17 @@ with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
         '<dc:identifier id="id">urn:ermreader:smoke</dc:identifier>'
         '<dc:title>Smoke Test</dc:title><dc:language>en</dc:language>'
-        '</metadata><manifest><item id="chapter" href="chapter.xhtml" '
+        '</metadata><manifest><item id="nav" href="nav.xhtml" '
+        'media-type="application/xhtml+xml" properties="nav"/>'
+        '<item id="chapter" href="chapter.xhtml" '
         'media-type="application/xhtml+xml"/></manifest>'
         '<spine><itemref idref="chapter"/></spine></package>')
+    z.writestr("OEBPS/nav.xhtml",
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml" '
+        'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>'
+        '<body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">Chapter</a></li>'
+        '</ol></nav></body></html>')
     z.writestr("OEBPS/chapter.xhtml",
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Smoke</title></head>'
