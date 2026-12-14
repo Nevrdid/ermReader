@@ -92,3 +92,21 @@ int ermreader_map_controller_button(int button, int rotation, int xbox_layout,
     }
     return button;
 }
+
+/* Invert the face-button mapping for user-facing help labels. */
+int ermreader_physical_button_for_logical(int logical_button, int rotation,
+    int xbox_layout, int face_buttons_rotate)
+{
+    static const int physical_buttons[] = {
+        SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+        SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y
+    };
+    unsigned int i;
+
+    for (i = 0; i < sizeof(physical_buttons) / sizeof(physical_buttons[0]); i++) {
+        if (ermreader_map_controller_button(physical_buttons[i], rotation,
+                xbox_layout, face_buttons_rotate, 0) == logical_button)
+            return physical_buttons[i];
+    }
+    return -1;
+}
