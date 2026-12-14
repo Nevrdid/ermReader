@@ -67,7 +67,7 @@ This file describes work that is still ahead. Completed features and implementat
 
 ### Reading tools and presentation
 
-- Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.24 APIs before committing to a backend-specific implementation.
+- Improve night mode so photographs are not simply colour-inverted; investigate luminance-preserving alternatives and optional brightness, contrast, or sepia controls. Check the available MuPDF 1.28.7 APIs before committing to a backend-specific implementation.
 
 
 ## Phase 6 — Production readiness and maintenance
