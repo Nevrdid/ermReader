@@ -102,6 +102,3 @@ This is the active workstream until the production-readiness pass is complete.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
 - Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
 
-### Backend and UI hardening
-
-- Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.
