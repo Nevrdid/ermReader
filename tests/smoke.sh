@@ -210,6 +210,15 @@ check_count "$CBZ" "CBZ"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 
+# Scroll and zoom fractions accept decimal and numerator/denominator forms.
+reader_status 0 "decimal scroll step" -step=0.2 -page-count "$PDF"
+reader_status 0 "decimal zoom step" -zoomstep=0.25 -page-count "$PDF"
+reader_status 0 "ratio scroll step" -step=1/5 -page-count "$PDF"
+reader_status 0 "ratio zoom step" -zoomstep=1/5 -page-count "$PDF"
+reader_status 1 "malformed decimal scroll step" -step=0.2x -page-count "$PDF"
+reader_status 1 "non-finite scroll step" -step=nan -page-count "$PDF"
+reader_status 1 "zero zoom-step denominator" -zoomstep=1/0 -page-count "$PDF"
+
 for item in "PDF:$PDF" "CBZ:$CBZ" "EPUB:$EPUB" "TXT:$TXT"; do
     label=${item%%:*}
     file=${item#*:}
