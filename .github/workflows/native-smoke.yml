@@ -42,6 +42,7 @@ jobs:
             cmake \
             curl \
             libsdl2-dev \
+            fonts-dejavu-core \
             patch \
             python3 \
             qpdf

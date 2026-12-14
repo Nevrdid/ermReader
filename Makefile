@@ -83,5 +83,6 @@ clean:
 
 smoke: ermReader
 	sh tests/smoke.sh ./ermReader
+	CC="$(CC)" sh tests/font_catalog.sh
 
 .PHONY: all install clean smoke

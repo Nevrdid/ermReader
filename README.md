@@ -272,7 +272,7 @@ Global preferences (fit mode, night mode, right-to-left reading, dual-page mode,
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 
-The external font directory is selected in this order: `-font-dir=<directory>`, `ERMREADER_FONT_DIR`, then `<data directory>/fonts/`. The default directory is created automatically. ermReader scans it recursively for readable `.ttf` and `.otf` files and groups them by the family name stored in font metadata. Use the family name printed by `-list-fonts`; folder and file names are not used as family identifiers.
+The external font directory is selected in this order: `-font-dir=<directory>`, `ERMREADER_FONT_DIR`, then `<data directory>/fonts/`. The default directory is created automatically. ermReader scans it recursively for readable `.ttf` and `.otf` files and groups them by the family name stored in font metadata. Symlinks to readable regular font files are followed; symlinks to directories are not traversed, avoiding recursive directory-link loops. Use the family name printed by `-list-fonts`; folder and file names are not used as family identifiers.
 
 The data directory is selected in this order:
 
