@@ -3540,6 +3540,46 @@ static bool DocumentStateEqual( const ErmReader_Document *a, const ErmReader_Doc
 		&& a->finescale == b->finescale;
 }
 
+/* Release reader-owned caches and SDL objects while SDL is still active.
+ * Keep this as the single teardown path for both partial setup and normal exit. */
+static void ShutdownReaderSession(void)
+{
+	int i;
+
+	for (i = 0; i < g_pending_ui_text_count; i++)
+		free(g_pending_ui_text[i].owned_text);
+	free(g_pending_ui_text);
+	g_pending_ui_text = NULL;
+	g_pending_ui_text_count = 0;
+	g_pending_ui_text_capacity = 0;
+
+	SDL_FreeSurface(g_cached_ui_surface);
+	g_cached_ui_surface = NULL;
+	g_cached_ui_hash = 0;
+	g_cached_ui_width = g_cached_ui_height = g_cached_ui_count = 0;
+
+	free(g_toc_entries);
+	g_toc_entries = NULL;
+	g_toc_count = 0;
+	FreeTOC(g_toc);
+	g_toc = NULL;
+	g_toc_sel = 0;
+
+	InvalidateContinuousGeometry();
+	FreeContinuousRasterCache();
+
+	DestroyFramebuffer();
+	if (g_renderer) {
+		SDL_DestroyRenderer(g_renderer);
+		g_renderer = NULL;
+	}
+	if (g_window) {
+		SDL_DestroyWindow(g_window);
+		g_window = NULL;
+	}
+	SDL_Quit();
+}
+
 int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 {
 	SDL_GameController	*controller = NULL;
@@ -3566,6 +3606,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
+		ShutdownReaderSession();
 		return ERMREADER_EXIT_SDL_INIT;
 	}
 	
@@ -3632,7 +3673,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		{
 			fprintf( stderr, "SDL display setup failed: %s\n", SDL_GetError() );
 			if (controller) SDL_GameControllerClose( controller );
-			SDL_Quit();
+			ShutdownReaderSession();
 			return ERMREADER_EXIT_DISPLAY;
 		}
 		display = DrawSurface();
@@ -3642,10 +3683,7 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	{
 		fprintf(stderr, "ermReader: initial document layout failed\n");
 		if (controller) SDL_GameControllerClose(controller);
-		DestroyFramebuffer();
-		if (g_renderer) SDL_DestroyRenderer(g_renderer);
-		if (g_window) SDL_DestroyWindow(g_window);
-		SDL_Quit();
+		ShutdownReaderSession();
 		return ERMREADER_EXIT_RENDER;
 	}
 	
@@ -3987,17 +4025,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 	}	while (!(flags&FLAG_QUIT));
 	
 	ErmReader_SaveAllLastPages( rtd );
-	InvalidateContinuousGeometry();
-	FreeContinuousRasterCache();
 	if (controller) SDL_GameControllerClose( controller );
-	DestroyFramebuffer();
-	if (g_renderer)
-		SDL_DestroyRenderer( g_renderer );
-	if (g_window)
-		SDL_DestroyWindow( g_window );
-	SDL_FreeSurface(g_cached_ui_surface);
-	g_cached_ui_surface = NULL;
-	SDL_Quit();
+	ShutdownReaderSession();
 	
 	
 	return exit_status;
