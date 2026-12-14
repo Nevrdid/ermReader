@@ -52,6 +52,25 @@ def write_pdf(path):
         stream_object(content_one),
         stream_object(content_two),
     ]
+    data = bytearray(b"%PDF-1.4\\n%\\xe2\\xe3\\xcf\\xd3\\n")
+    offsets = [0]
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(f"{number} 0 obj\\n".encode("ascii"))
+        data.extend(body)
+        data.extend(b"\\nendobj\\n")
+    xref = len(data)
+    data.extend(f"xref\\n0 {len(objects) + 1}\\n".encode("ascii"))
+    data.extend(b"0000000000 65535 f \\n")
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \\n".encode("ascii"))
+    data.extend(
+        f"trailer\\n<< /Size {len(objects) + 1} /Root 1 0 R >>\\n"
+        f"startxref\\n{xref}\\n%%EOF\\n".encode("ascii")
+    )
+    with open(path, "wb") as stream:
+        stream.write(data)
+
 write_pdf(os.path.join(root, "sample.pdf"))
 
 # A tiny valid PNG (1x1 RGB) is enough to exercise MuPDF's image/archive path.
