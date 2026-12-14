@@ -1,5 +1,7 @@
 /* Document outline loading and destination resolution. */
 #define _XOPEN_SOURCE 700
+#include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <mupdf/fitz.h>
@@ -13,8 +15,16 @@ static int vec_push(vec_t *v, const db_outline_item *it)
 {
 	if (v->n == v->cap)
 	{
-		int nc = v->cap ? v->cap * 2 : 64;
-		db_outline_item *nv = realloc(v->v, sizeof(*nv) * (size_t)nc);
+		int nc;
+		db_outline_item *nv;
+
+		/* Keep the signed item count and allocation-size multiplication valid. */
+		if (v->cap > INT_MAX / 2)
+			return -1;
+		nc = v->cap ? v->cap * 2 : 64;
+		if ((size_t)nc > SIZE_MAX / sizeof(*nv))
+			return -1;
+		nv = realloc(v->v, sizeof(*nv) * (size_t)nc);
 		if (!nv)
 			return -1;
 		v->v = nv;
