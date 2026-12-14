@@ -72,6 +72,15 @@ int main(void)
                 for (hotkey = 0; hotkey < 2; hotkey++)
                     check("Unrelated button unchanged", map(SDL_CONTROLLER_BUTTON_START,
                         rotation, layout, rotate, hotkey), SDL_CONTROLLER_BUTTON_START);
+        for (layout = 0; layout < 2; layout++)
+            for (rotate = 0; rotate < 2; rotate++)
+                for (i = 0; i < 4; i++) {
+                    int physical = ermreader_physical_button_for_logical(
+                        physical_faces[i], rotation, layout, rotate);
+                    check("Inverse face mapping exists", physical >= 0, 1);
+                    check("Inverse face mapping round trip",
+                        map(physical, rotation, layout, rotate, 0), physical_faces[i]);
+                }
     }
     puts("Controller mapping tests passed.");
     return 0;
