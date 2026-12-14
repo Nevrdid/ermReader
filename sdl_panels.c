@@ -561,14 +561,73 @@ static void PanelFooterPixels(SDL_Surface *display, int gui_font_size,
 		font, text, 0x90, 0x90, 0xA0);
 }
 
-void SDLPanels_RenderTOC(SDL_Surface*d,int fs,int width){
- SDL_Rect panel;int extent=d->w*width/100,pad=PanelScale(8,fs),x=pad,y=pad,lh=PanelScale(27,fs),vh=(lh*4+2)/3,fh=PanelScale(40,fs),max,start=0,i,indent_step=PanelScale(21,fs);
- const char*footer="A: go  Y: find  B: back  L1/R1: width";panel=(SDL_Rect){0,0,extent,d->h};PanelFill(d,&panel,0x30,0x30,0x30);
- PanelDrawUtf8(d,fs,x,y,extent-2*pad,lh,21,"Table of Contents",0xE8,0xE8,0xE8);y+=PanelScale(36,fs);if(vh<lh)vh=lh;max=(d->h-fh-y)/vh;if(max<0)max=0;
- if(g_toc_count<=0)PanelDrawUtf8(d,fs,x,y,extent-2*pad,lh,21,"No table of contents",0xB8,0xB8,0xB8);
- else{if(g_toc_count>max){start=g_toc_selection-(max*2/3);if(start<0)start=0;if(start+max>g_toc_count)start=g_toc_count-max;}
- for(i=start;i<g_toc_count&&i<start+max;i++){TOCNode*n=g_toc_entries[i].node;char row[1024];int indent=x+g_toc_entries[i].depth*indent_step,tw=extent-indent-PanelScale(10,fs),ry=y+(i-start)*lh;if(tw<8)tw=8;snprintf(row,sizeof(row),"%s    %s",n->n_children>0?(n->open?"-":"+"):"",n->title?n->title:"");if(i==g_toc_selection)PanelQueueTextWithRowHighlight(d,fs,indent+2,ry,tw,lh,21,row,0xFF,0xFF,0,0,extent,vh,SDL_MapRGBA(d->format,0x2E,0x2E,0x5E,0xFF));else PanelDrawUtf8(d,fs,indent+2,ry,tw,lh,21,row,0xB8,0xB8,0xB8);}}
- PanelFooter(d,fs,x,d->h-PanelScale(36,fs),extent-2*pad,footer);
+void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size,
+	int panel_width)
+{
+	SDL_Rect panel;
+	int extent = display->w * panel_width / 100;
+	int pad = PanelScale(8, gui_font_size);
+	int x = pad, y = pad;
+	int line_h = PanelScale(27, gui_font_size);
+	int visual_h = (line_h * 4 + 2) / 3;
+	int footer_h = PanelScale(40, gui_font_size);
+	int max_lines, start = 0, i;
+	int indent_step = PanelScale(21, gui_font_size);
+	const char *footer = "A: go  Y: find  B: back  L1/R1: width";
+
+	panel.x = 0;
+	panel.y = 0;
+	panel.w = extent;
+	panel.h = display->h;
+	PanelFill(display, &panel, 0x30, 0x30, 0x30);
+
+	PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
+		line_h, 21, "Table of Contents", 0xE8, 0xE8, 0xE8);
+	y += PanelScale(36, gui_font_size);
+	if (visual_h < line_h)
+		visual_h = line_h;
+	max_lines = (display->h - footer_h - y) / visual_h;
+	if (max_lines < 0)
+		max_lines = 0;
+
+	if (g_toc_count <= 0) {
+		PanelDrawUtf8(display, gui_font_size, x, y, extent - 2 * pad,
+			line_h, 21, "No table of contents", 0xB8, 0xB8, 0xB8);
+	} else {
+		if (g_toc_count > max_lines) {
+			start = g_toc_selection - (max_lines * 2 / 3);
+			if (start < 0)
+				start = 0;
+			if (start + max_lines > g_toc_count)
+				start = g_toc_count - max_lines;
+		}
+		for (i = start; i < g_toc_count && i < start + max_lines; i++) {
+			TOCNode *node = g_toc_entries[i].node;
+			char row[1024];
+			int indent = x + g_toc_entries[i].depth * indent_step;
+			int text_w = extent - indent - PanelScale(10, gui_font_size);
+			int row_y = y + (i - start) * line_h;
+
+			if (text_w < 8)
+				text_w = 8;
+			snprintf(row, sizeof(row), "%s    %s",
+				node->n_children > 0 ? (node->open ? "-" : "+") : "",
+				node->title ? node->title : "");
+			if (i == g_toc_selection) {
+				PanelQueueTextWithRowHighlight(display, gui_font_size,
+					indent + 2, row_y, text_w, line_h, 21, row,
+					0xFF, 0xFF, 0x00, 0, extent, visual_h,
+					SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+			} else {
+				PanelDrawUtf8(display, gui_font_size, indent + 2, row_y,
+					text_w, line_h, 21, row, 0xB8, 0xB8, 0xB8);
+			}
+		}
+	}
+
+	PanelFooter(display, gui_font_size, x,
+		display->h - PanelScale(36, gui_font_size),
+		extent - 2 * pad, footer);
 }
 
 void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_width,
