@@ -47,6 +47,7 @@
 #include "controller_mapping.h"
 #include "sdl_ui_text.h"
 #include "sdl_display.h"
+#include "sdl_panels.h"
 
 #ifndef ERMREADER_VERSION
 #define ERMREADER_VERSION "unknown"
@@ -404,30 +405,9 @@ static int DrawUtf8(SDL_Surface *display, int x, int y, int max_w, int line_h,
 /* Menu and dialog geometry is expressed in actual framebuffer pixels, like
  * SDL_FillRect. Convert only the vertical metrics/font size to the CSS space
  * used by MuPDF; horizontal coordinates already round-trip unchanged. */
-static void DrawUtf8Pixels(SDL_Surface *display, int x, int y, int max_w,
-	int line_h, int font_size, const char *utf8, Uint8 r, Uint8 g, Uint8 b)
-{
-	int css_y = (y * 3 + 2) / 4;
-	int css_line_h = (line_h * 3 + 2) / 4;
-	int css_font_size = (GuiScale(font_size) * 3 + 2) / 4;
 
-	if (!utf8 || !*utf8 || max_w <= 0 || css_line_h < 6)
-		return;
-	SDLUI_QueueText(display, x, css_y, max_w, css_line_h, css_font_size,
-		utf8, r, g, b);
-}
 
-static void SDLUI_QueueTextWithRowHighlightPixels(SDL_Surface *display,
-	int x, int y, int max_width, int line_height, int font_size,
-	const char *text, Uint8 r, Uint8 g, Uint8 b,
-	int highlight_x, int highlight_width, int highlight_height,
-	Uint32 highlight_color)
-{
-	SDLUI_QueueTextWithRowHighlight(display, x, (y * 3 + 2) / 4,
-		max_width, (GuiScale(line_height) * 3 + 2) / 4,
-		(GuiScale(font_size) * 3 + 2) / 4, text, r, g, b,
-		highlight_x, highlight_width, highlight_height, highlight_color);
-}
+
 
 
 static void	FreeTOC( TOCNode *node )
@@ -2262,9 +2242,9 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			RenderTOC(SDLDisplay_OverlaySurface(), rtd);
 			RenderHelp(SDLDisplay_OverlaySurface(), rtd);
 			if (g_state == MAIN_MENU)
-				RenderMainMenu(SDLDisplay_OverlaySurface());
+				SDLPanels_RenderMainMenu(SDLDisplay_OverlaySurface(), g_gui_font_size, g_main_menu_selection);
 			else if (g_state == OPTIONS)
-				RenderOptionsPanel(SDLDisplay_OverlaySurface(), rtd);
+				SDLPanels_RenderOptionsPanel(SDLDisplay_OverlaySurface(), rtd, g_gui_font_size, g_options_selection);
 			if (page_indicator_visible)
 				RenderLogicalPageIndicator(SDLDisplay_OverlaySurface(), rtd, rtd->doc);
 			if (action_message_visible)
@@ -2453,118 +2433,9 @@ static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
 }
 
-static void RenderMainMenu(SDL_Surface *display)
-{
-	SDL_Rect panel, border;
-	int panel_w = display->w < GuiScale(480) ? display->w - GuiScale(24) : GuiScale(420);
-	int panel_h = GuiScale(244);
-	int x = (display->w - panel_w) / 2;
-	int y = (display->h - panel_h) / 2;
-	int pad = GuiScale(24), row_y = y + GuiScale(76), row_gap = GuiScale(44), i;
-	const char *items[] = { "Options", "Help", "Exit" };
-	Uint32 background = SDL_MapRGBA(display->format, 0x20, 0x20, 0x20, 0xF4);
-	Uint32 outline = SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF);
-	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
 
-	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
-	SDL_FillRect(display, &panel, background);
-	border = panel;
-	border.h = GuiScale(2); SDL_FillRect(display, &border, outline);
-	border.y = y + panel_h - GuiScale(2); SDL_FillRect(display, &border, outline);
-	border = panel; border.w = GuiScale(2); SDL_FillRect(display, &border, outline);
-	border.x = x + panel_w - GuiScale(2); SDL_FillRect(display, &border, outline);
 
-	DrawUtf8Pixels(display, x + pad, y + GuiScale(20), panel_w - 2 * pad,
-		GuiScale(34), 26, "Menu", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 3; i++)
-	{
-		int item_y = row_y + i * row_gap;
-		if (i == g_main_menu_selection)
-			SDLUI_QueueTextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, 30, 22, items[i], 0xFF, 0xFF, 0x00,
-				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(34), selected);
-		else
-			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				GuiScale(30), 22, items[i], 0xD0, 0xD0, 0xD0);
-	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(30),
-		panel_w - 2 * pad, GuiScale(20), 14, "A: select    B: close",
-		0x90, 0x90, 0xA0);
-}
 
-static void RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd)
-{
-	ErmReader_Document *doc = rtd->doc;
-	SDL_Rect panel, border;
-	int panel_w = display->w * 3 / 5;
-	int panel_h = GuiScale(500);
-	int x, y;
-	int pad = GuiScale(24), row_y, row_gap = GuiScale(38), i;
-	Uint32 selected = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-	char row_text[9][96], gui_size[24], reading_font[128];
-	const char *labels[9] = {
-		"Night mode", "Reading direction", "Dual-page mode",
-		"Cover-page offset", "Reading font family", "Page fit",
-		"Controller layout", "Rotate face buttons", "GUI font size"
-	};
-	const char *values[9];
-
-	if (panel_w < GuiScale(360)) panel_w = display->w - GuiScale(24);
-	if (panel_w > GuiScale(560)) panel_w = GuiScale(560);
-	if (panel_h > display->h - GuiScale(24)) panel_h = display->h - GuiScale(24);
-	x = (display->w - panel_w) / 2;
-	y = (display->h - panel_h) / 2;
-	row_y = y + GuiScale(78);
-
-	snprintf(gui_size, sizeof(gui_size), "%d px", rtd->gui_font_size);
-	values[8] = gui_size;
-	snprintf(reading_font, sizeof(reading_font), "%s",
-		db_is_reflowable(doc->doc)
-			? (db_get_reading_font() ? db_get_reading_font() : "Default")
-			: "Not available");
-	values[4] = reading_font;
-	values[0] = rtd->night ? "On" : "Off";
-	values[1] = rtd->right_to_left ? "Right to left" : "Left to right";
-	values[2] = rtd->side_by_side ? "On" : "Off";
-	values[3] = rtd->cover_page_offset ? "On" : "Off";
-	values[5] = doc->fit_method == HEIGHT ? "Height"
-		: doc->fit_method == PAGE ? "Page" : "Width";
-	values[6] = rtd->xbox_layout ? "Xbox" : "Nintendo";
-	values[7] = rtd->face_buttons_rotate ? "On" : "Off";
-
-	panel.x = x; panel.y = y; panel.w = panel_w; panel.h = panel_h;
-	SDL_FillRect(display, &panel,
-		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xF4));
-	border = panel;
-	border.h = GuiScale(2);
-	SDL_FillRect(display, &border,
-		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
-	border.y = y + panel_h - GuiScale(2);
-	SDL_FillRect(display, &border,
-		SDL_MapRGBA(display->format, 0x88, 0x88, 0x98, 0xFF));
-
-	DrawUtf8Pixels(display, x + pad, y + GuiScale(18), panel_w - 2 * pad,
-		GuiScale(34), 26, "Options", 0xF0, 0xF0, 0xF0);
-	for (i = 0; i < 9; i++) {
-		int item_y = row_y + i * row_gap;
-		int disabled = (i == 3 && !rtd->side_by_side)
-			|| (i == 4 && !db_is_reflowable(doc->doc));
-		Uint8 color = disabled ? 0x70 : 0xD8;
-		snprintf(row_text[i], sizeof(row_text[i]), "%s: %s",
-			labels[i], values[i]);
-		if (i == g_options_selection)
-			SDLUI_QueueTextWithRowHighlightPixels(display, x + pad, item_y,
-				panel_w - 2 * pad, 28, 19, row_text[i], 0xFF, 0xFF, 0x00,
-				x + GuiScale(12), panel_w - GuiScale(24), GuiScale(32), selected);
-		else
-			DrawUtf8Pixels(display, x + pad, item_y, panel_w - 2 * pad,
-				GuiScale(28), GuiScale(19), row_text[i], color, color, color);
-	}
-	DrawUtf8Pixels(display, x + pad, y + panel_h - GuiScale(34),
-		panel_w - 2 * pad, GuiScale(20), 14,
-		"Up/Down: choose   Left/Right or A: change   B: back",
-		0x90, 0x90, 0xA0);
-}
 
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 {
