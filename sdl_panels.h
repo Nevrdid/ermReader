@@ -33,7 +33,6 @@ void SDLPanels_RenderOptionsPanel(SDL_Surface *display, ErmReader_RTD *rtd,
 void SDLPanels_ResetMainMenu(void);
 int SDLPanels_MainMenuSelection(void);
 void SDLPanels_StepMainMenu(int direction);
-void SDLPanels_ResetOptions(void);
 int SDLPanels_OptionsSelection(void);
 void SDLPanels_StepOptions(int direction);
 void SDLPanels_ResetHelp(void);

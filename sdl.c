@@ -73,7 +73,6 @@ static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 static void FreeContinuousRasterCache(void);
 
 static bool	g_toc_active = false;
-static bool	g_toc_active = false;
 
 /* Tap the reader hotkey for the TOC; hold it for reader shortcuts. */
 static bool	g_hotkey_button_held = false;

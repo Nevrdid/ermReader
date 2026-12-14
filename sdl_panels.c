@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdbool.h>
 #if defined(__has_include)
 # if __has_include(<SDL.h>)
 #  include <SDL.h>
@@ -372,7 +373,6 @@ void SDLPanels_StepMainMenu(int direction)
 {
 	g_menu_selection = (g_menu_selection + (direction > 0 ? 1 : 2)) % 3;
 }
-void SDLPanels_ResetOptions(void) { g_options_selection = 0; }
 int SDLPanels_OptionsSelection(void) { return g_options_selection; }
 void SDLPanels_StepOptions(int direction)
 {
