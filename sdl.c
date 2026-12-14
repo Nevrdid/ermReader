@@ -150,6 +150,8 @@ static int g_continuous_reading_font_size = -1;
 static char g_continuous_reading_font[128] = "";
 
 static void InvalidateContinuousRasterCache(void);
+static void EnsureContinuousScrollPosition(ErmReader_RTD *rtd, SDL_Surface *display);
+static void SyncContinuousDocumentPosition(ErmReader_RTD *rtd, SDL_Surface *display);
 
 static bool	g_help_active = false;
 static int g_main_menu_selection = 0;
