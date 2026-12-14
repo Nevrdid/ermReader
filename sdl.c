@@ -1537,13 +1537,13 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 		case 4:
 			snprintf(buffer, size, "%s / %-10s Zoom in / zoom out", x, y);
 			return buffer;
-		case 10:
+		case 9:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
 			return buffer;
-		case 19:
+		case 18:
 			snprintf(buffer, size, "Hotkey+%-7s Toggle night mode", b);
 			return buffer;
-		case 20:
+		case 19:
 			snprintf(buffer, size, "Hotkey+%-7s Toggle cover-page offset", x);
 			return buffer;
 		default:
