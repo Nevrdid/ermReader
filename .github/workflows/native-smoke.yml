@@ -1,4 +1,4 @@
-name: Native smoke tests
+name: Build and test ermReader
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   native-smoke:
-    name: Build and run native smoke suite
+    name: Native headless smoke tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -47,3 +47,93 @@ jobs:
             LIBARCHIVE=libarchive/native \
             SDL2_CONFIG="$(command -v sdl2-config)" \
             smoke
+
+  aarch64-device-build:
+    name: AArch64 device build (Ubuntu 20.04)
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:20.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install AArch64 cross-build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            ca-certificates \
+            build-essential \
+            binutils-aarch64-linux-gnu \
+            cmake \
+            curl \
+            file \
+            gcc-aarch64-linux-gnu \
+            g++-aarch64-linux-gnu \
+            libdrm-dev:arm64 \
+            libgbm-dev:arm64 \
+            libegl1-mesa-dev:arm64 \
+            libgles2-mesa-dev:arm64 \
+            make \
+            patch \
+            pkg-config \
+            python3 \
+            python3-pip \
+            qpdf \
+            zlib1g-dev:arm64
+          python3 -m pip install --no-cache-dir 'cmake==3.31.6'
+
+      - name: Configure cross pkg-config
+        run: |
+          echo 'PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig' >> "$GITHUB_ENV"
+          echo 'PKG_CONFIG_SYSROOT_DIR=/' >> "$GITHUB_ENV"
+          echo 'CROSS_COMPILE=aarch64-linux-gnu-' >> "$GITHUB_ENV"
+
+      - name: Build SDL2 for KMSDRM and GLES2
+        run: ARCH=aarch64 ./build-sdl2.sh
+
+      - name: Build static libarchive
+        run: ARCH=aarch64 ./build-libarchive.sh
+
+      - name: Build MuPDF
+        run: ARCH=aarch64 ./build-mupdf.sh
+
+      - name: Build ermReader
+        run: |
+          make ARCH=aarch64 \
+            MUPDF=mupdf/aarch64 \
+            LIBARCHIVE=libarchive/aarch64 \
+            SDL2_CONFIG="$PWD/sdl2/aarch64/bin/sdl2-config"
+
+      - name: Verify AArch64 binary and glibc baseline
+        run: |
+          file ermReader
+          readelf -h ermReader | grep -E 'Class:|Machine:'
+          if readelf --version-info ermReader | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | grep -qv '^GLIBC_2\.31$'; then
+            echo "Unexpected glibc symbol version above the Ubuntu 20.04 baseline." >&2
+            exit 1
+          fi
+
+      - name: Package device build
+        run: |
+          mkdir -p dist/ermReader-aarch64/lib
+          cp ermReader dist/ermReader-aarch64/
+          cp -L sdl2/aarch64/lib/libSDL2-2.0.so.0 dist/ermReader-aarch64/lib/
+          cat > dist/ermReader-aarch64/run-ermreader <<'EOF'
+          #!/bin/sh
+          HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+          LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$HERE/ermReader" "$@"
+          EOF
+          chmod 755 dist/ermReader-aarch64/run-ermreader
+          tar -czf ermReader-aarch64-ubuntu20.04.tar.gz -C dist ermReader-aarch64
+
+      - name: Upload AArch64 device package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ermReader-aarch64-ubuntu20.04
+          path: ermReader-aarch64-ubuntu20.04.tar.gz
+          if-no-files-found: error
+          retention-days: 30
