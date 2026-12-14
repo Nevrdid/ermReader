@@ -1546,7 +1546,7 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
 			return buffer;
 		case 4:
-			snprintf(buffer, size, "%s / %-10s Zoom in / zoom out", x, y);
+			snprintf(buffer, size, "%s / %-10s Zoom out / zoom in", x, y);
 			return buffer;
 		case 10:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
