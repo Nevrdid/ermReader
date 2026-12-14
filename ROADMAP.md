@@ -82,7 +82,6 @@ This is the active workstream until the production-readiness pass is complete.
 - Revisit module boundaries after the controller-input/navigation interfaces stabilise.
 - Consolidate controller help and derive help text from actual bindings where practical, so displayed controls cannot drift from runtime mappings.
 - Remove avoidable duplication and clarify responsibilities within `sdl.c`; consider separating input, TOC, text, and rendering code once interfaces are stable.
-- Follow symlinked font files safely during catalogue scanning, or report that they are deliberately unsupported instead of silently ignoring them.
 
 ### Build, release, and dependency hygiene
 
