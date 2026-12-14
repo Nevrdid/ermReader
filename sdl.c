@@ -248,15 +248,12 @@ static int HelpLineAtVisibleIndex(int index)
 	return -1;
 }
 
-static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
 static SDL_Surface *DrawSurface(void);
-void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
 /* Combined-spread geometry: offsets are device pixels from the spread's
  * leading top-left corner, allowing either page to move across the viewport. */
 
 static RState	OpenHelpPanel( unsigned short *flags );
-static void	RenderHelp( SDL_Surface *display, ErmReader_RTD *rtd );
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd);
 static RState MainMenuInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
 static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags);
@@ -268,7 +265,6 @@ static void RenderHelp(SDL_Surface *display, ErmReader_RTD *rtd)
 }
 
 static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags );
-static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
  * PDF drawing goes into framebuffer, an off-screen XRGB8888 surface. Overlay drawing
