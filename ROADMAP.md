@@ -32,7 +32,6 @@ This file describes work that is still ahead. Completed features and implementat
 - If a fixed pair is incompatible on its stacking axis, treat both pages as separate navigation stops and fit each as one slot of the virtual spread so its apparent scale remains consistent with dual-page reading. Compatible pairs may differ on the non-stacking axis; the full spread remains scrollable, even if the partner initially extends beyond the viewport.
 - Keep the same pairing decision authoritative for spread navigation, page indicators, zoom anchoring, rendering, error recovery, and L1/R1 page-turn positioning.
 - In single-page mode, horizontal D-pad input pans oversized pages, then turns to the adjacent page at the reached edge. Preserve the vertical position within the page across D-pad turns, clamping it for shorter destinations; enter from the opposite horizontal edge. L1/R1 continue to enter at the top.
-- In single-page RTL, horizontal arrival should follow the direction of the key pressed, not simply the reading-order side.
 
 ### Rendering invalidation and overlay work
 
