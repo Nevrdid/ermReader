@@ -2446,7 +2446,7 @@ static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
 		rtd->night ? 0x00 : rtd->c_background.r,
 		rtd->night ? 0x00 : rtd->c_background.g,
 		rtd->night ? 0x00 : rtd->c_background.b);
-	int page, first, xoffset = doc->xoffset;
+	int page, first;
 	SDL_Rect dst = { 0, slot_y, display->w, CONTINUOUS_RASTER_STRIP_HEIGHT };
 
 	SDL_FillRect(g_continuous_strip_scratch, NULL, background);
@@ -2455,7 +2455,7 @@ static int RenderContinuousRasterStrip(ErmReader_RTD *rtd, SDL_Surface *display,
 	{
 		ContinuousPageGeometry *g = &g_continuous_pages[page];
 		double top = g->document_y + g->y_in_spread;
-		int max_x, spread_x, px, py;
+		int xoffset = doc->xoffset, max_x, spread_x, px, py;
 		if (g->document_y >= strip_bottom)
 			break;
 		if (top + g->page_h <= strip_top || top >= strip_bottom)
