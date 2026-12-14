@@ -58,7 +58,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Verify TOC and Help each show one controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check that font size adapts smoothly to the actual hint length and available width, without clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
-## Continuous vertical scrolling and strip-cache prototype
+## Continuous vertical scrolling and strip caching
 
 - [ ] Build the continuous-scrolling branch natively and with the AArch64/ARMHF target toolchains.
 - [ ] Verify vertical D-pad scrolling is continuous across multiple pages in single-page mode; check the first and final document boundaries and held-repeat.
@@ -169,7 +169,7 @@ A code review or commit is not a build/device test. Record failures only while t
 
 - [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
-- [ ] Repeat saved-position restoration with dual-page mode enabled, with dual-page mode enabled; verify the restored position is not displaced by the temporary A4 pagination.
+- [ ] Repeat saved-position restoration with dual-page mode enabled; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
 - [ ] On EPUB and TXT, toggle single-page / dual-page mode repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
