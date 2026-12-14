@@ -46,6 +46,7 @@
 #include "ermreader.h"
 #include "controller_mapping.h"
 #include "sdl_ui_text.h"
+#include "sdl_display.h"
 
 #ifndef ERMREADER_VERSION
 #define ERMREADER_VERSION "unknown"
@@ -312,8 +313,8 @@ static int HelpLineAtVisibleIndex(int index)
 }
 
 
-static SDL_Surface *DrawSurface(void);
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly);
+static SDL_Surface *DrawSurface(void);
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
 
 /* Combined-spread geometry: offsets are device pixels from the spread's
@@ -337,124 +338,32 @@ static RState	HelpInput( ErmReader_RTD *rtd, Uint8 button, unsigned short *flags
 static int	HelpMaxScrollForHeight( int height );
 
 /* ---- SDL2 display ----
- * PDF drawing goes into g_fb, an off-screen XRGB8888 surface. Overlay drawing
+ * PDF drawing goes into framebuffer, an off-screen XRGB8888 surface. Overlay drawing
  * stays on a separate ARGB layer. Present() uploads only layers dirtied by the
  * current invalidation; display_rotation rotates both layers together. */
 static SDL_Window	*g_window = NULL;
 static SDL_Renderer	*g_renderer = NULL;
-static SDL_Texture	*g_texture = NULL;
-static SDL_Surface	*g_fb = NULL;
+static SDL_Surface *DrawSurface(void) { return SDLDisplay_DrawSurface(); }
+static void DestroyFramebuffer(void) { SDLDisplay_DestroyFramebuffer(); }
+/* Reader keeps responsibility for releasing the continuous raster cache. */
+static int CreateFramebuffer(int w, int h)
+{
+	SDL_Surface *old = SDLDisplay_DrawSurface();
+	if (old && (old->w != w || old->h != h)) FreeContinuousRasterCache();
+	return SDLDisplay_CreateFramebuffer(g_renderer, w, h);
+}
+static void Present(bool content_dirty, bool overlay_dirty)
+{
+	SDLDisplay_Present(g_renderer, g_reader_rotation, g_display_rotation,
+		content_dirty, overlay_dirty);
+}
+
+
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
-static SDL_Surface	*g_overlay_fb = NULL;
-static SDL_Texture	*g_overlay_texture = NULL;
-static bool g_overlay_visible = false;
 
-static SDL_Surface	*DrawSurface( void )
-{
-	return g_fb;
-}
-
-static void	DestroyFramebuffer( void )
-{
-	if (g_texture)
-		SDL_DestroyTexture( g_texture );
-	if (g_fb)
-		SDL_FreeSurface( g_fb );
-	if (g_overlay_texture)
-		SDL_DestroyTexture( g_overlay_texture );
-	if (g_overlay_fb)
-		SDL_FreeSurface( g_overlay_fb );
-	g_texture = NULL;
-	g_fb = NULL;
-	g_overlay_texture = NULL;
-	g_overlay_fb = NULL;
-	g_overlay_visible = false;
-}
-
-/* (Re)create the framebuffer and its textures; 0 on success.
- * Keep the current set alive until every replacement resource is ready. */
-
-static int	CreateFramebuffer( int w, int h )
-{
-	SDL_Surface *fb = NULL, *overlay_fb = NULL;
-	SDL_Texture *texture = NULL, *overlay_texture = NULL;
-
-	/* A resized viewport may no longer fit the old strip ring. Release it
-	 * before allocating replacement framebuffers on memory-constrained devices. */
-	if (g_fb && (g_fb->w != w || g_fb->h != h))
-		FreeContinuousRasterCache();
-
-	fb = SDL_CreateRGBSurfaceWithFormat( 0, w, h, 32, SDL_PIXELFORMAT_XRGB8888 );
-	if (!fb)
-		goto fail;
-	texture = SDL_CreateTexture( g_renderer, SDL_PIXELFORMAT_XRGB8888,
-		SDL_TEXTUREACCESS_STREAMING, w, h );
-	if (!texture)
-		goto fail;
-	overlay_fb = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-	if (!overlay_fb)
-		goto fail;
-	overlay_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
-		SDL_TEXTUREACCESS_STREAMING, w, h);
-	if (!overlay_texture
-		|| SDL_SetTextureBlendMode(overlay_texture, SDL_BLENDMODE_BLEND) != 0)
-		goto fail;
-
-	/* Commit the complete replacement only after all allocations succeed. */
-	DestroyFramebuffer();
-	g_fb = fb;
-	g_texture = texture;
-	g_overlay_fb = overlay_fb;
-	g_overlay_texture = overlay_texture;
-	return 0;
-
-fail:
-	if (overlay_texture)
-		SDL_DestroyTexture(overlay_texture);
-	if (overlay_fb)
-		SDL_FreeSurface(overlay_fb);
-	if (texture)
-		SDL_DestroyTexture(texture);
-	if (fb)
-		SDL_FreeSurface(fb);
-	return -1;
-}
 static Uint8	*DstPixel( SDL_Surface *d, int lx, int ly )
 {
 	return (Uint8 *)d->pixels + ly * d->pitch + lx * d->format->BytesPerPixel;
-}
-
-/* PDF content and UI are composed in logical coordinates. Present() applies
- * the same final reader/display rotation to both layers. */
-static void	Present( bool content_dirty, bool overlay_dirty )
-{
-	int ow, oh;
-	SDL_Rect dst;
-	double angle = (double)(((g_reader_rotation + g_display_rotation) & 3) * 90);
-	if (!g_fb || !g_texture)
-		return;
-	if (content_dirty)
-		SDL_UpdateTexture(g_texture, NULL, g_fb->pixels, g_fb->pitch);
-	SDL_RenderClear(g_renderer);
-	if (SDL_GetRendererOutputSize(g_renderer, &ow, &oh) == 0)
-	{
-		dst.w = g_fb->w;
-		dst.h = g_fb->h;
-		dst.x = (ow - dst.w) / 2;
-		dst.y = (oh - dst.h) / 2;
-		SDL_RenderCopyEx(g_renderer, g_texture, NULL, &dst, angle, NULL,
-			SDL_FLIP_NONE);
-		/* UI follows reader rotation. */
-		if (overlay_dirty && g_overlay_visible && g_overlay_fb && g_overlay_texture)
-		{
-			SDL_UpdateTexture(g_overlay_texture, NULL, g_overlay_fb->pixels,
-				g_overlay_fb->pitch);
-		}
-		if (g_overlay_visible && g_overlay_texture)
-			SDL_RenderCopyEx(g_renderer, g_overlay_texture, NULL, &dst, angle,
-				NULL, SDL_FLIP_NONE);
-	}
-	SDL_RenderPresent(g_renderer);
 }
 
 void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
@@ -2295,10 +2204,10 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 			{
 				if (CreateFramebuffer(logical_w, logical_h) != 0)
 				{
-					fprintf(stderr, "ermReader: logical framebuffer resize failed: %s\n",
+					fprintf(stderr, "ermReader: logical framebuffer allocation failed during rotation: %s\n",
 						SDL_GetError());
 					*failed_page = doc->page_cur;
-					return -1;
+					return -2; /* Fatal: the display cannot follow the requested rotation. */
 				}
 				display = DrawSurface();
 			}
@@ -2333,7 +2242,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		g_page_indicator_until = SDL_GetTicks() + PAGE_INDICATOR_DURATION_MS;
 		g_page_indicator_pending = 0;
 	}
-	if (render_overlay && g_overlay_fb)
+	if (render_overlay && SDLDisplay_OverlaySurface())
 	{
 		bool page_indicator_visible = g_state == NORMAL
 			&& g_page_indicator_until
@@ -2342,29 +2251,29 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 		bool action_message_visible = g_state == NORMAL && g_action_message[0]
 			&& g_action_message_until
 			&& !SDL_TICKS_PASSED(SDL_GetTicks(), g_action_message_until);
-		g_overlay_visible = g_toc_active || g_help_active
+		SDLDisplay_SetOverlayVisible(g_toc_active || g_help_active
 			|| g_state == MAIN_MENU || g_state == OPTIONS
 			|| page_indicator_visible || action_message_visible
-			|| page_borders_visible;
+			|| page_borders_visible);
 		/* An empty overlay needs no surface clear, text composition, upload,
 		 * or second texture copy. Its stale texture is simply not presented. */
-		if (g_overlay_visible)
+		if (SDLDisplay_OverlayVisible())
 		{
-			SDL_FillRect(g_overlay_fb, NULL,
-				SDL_MapRGBA(g_overlay_fb->format, 0, 0, 0, 0));
-			RenderTOC(g_overlay_fb, rtd);
-			RenderHelp(g_overlay_fb, rtd);
+			SDL_FillRect(SDLDisplay_OverlaySurface(), NULL,
+				SDL_MapRGBA(SDLDisplay_OverlaySurface()->format, 0, 0, 0, 0));
+			RenderTOC(SDLDisplay_OverlaySurface(), rtd);
+			RenderHelp(SDLDisplay_OverlaySurface(), rtd);
 			if (g_state == MAIN_MENU)
-				RenderMainMenu(g_overlay_fb);
+				RenderMainMenu(SDLDisplay_OverlaySurface());
 			else if (g_state == OPTIONS)
-				RenderOptionsPanel(g_overlay_fb, rtd);
+				RenderOptionsPanel(SDLDisplay_OverlaySurface(), rtd);
 			if (page_indicator_visible)
-				RenderLogicalPageIndicator(g_overlay_fb, rtd, rtd->doc);
+				RenderLogicalPageIndicator(SDLDisplay_OverlaySurface(), rtd, rtd->doc);
 			if (action_message_visible)
-				RenderActionMessage(g_overlay_fb);
+				RenderActionMessage(SDLDisplay_OverlaySurface());
 			if (page_borders_visible)
-				RenderContinuousPageBorders(g_overlay_fb, rtd);
-			SDLUI_FlushText(g_overlay_fb, doc->doc);
+				RenderContinuousPageBorders(SDLDisplay_OverlaySurface(), rtd);
+			SDLUI_FlushText(SDLDisplay_OverlaySurface(), doc->doc);
 		}
 	}
 	Present(render_content, render_overlay);
@@ -3240,8 +3149,15 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 			bool render_content = (flags & FLAG_RENDER) != 0;
 			bool render_overlay = render_content || (flags & FLAG_OVERLAY) != 0;
 			int failed_page = rtd->doc->page_cur;
-			if (Render( rtd, &failed_page, render_content, render_overlay ))
+			int render_result = Render(rtd, &failed_page, render_content, render_overlay);
+			if (render_result)
 			{
+				if (render_result == -2)
+				{
+					exit_status = ERMREADER_EXIT_RESIZE;
+					flags |= FLAG_QUIT;
+					continue;
+				}
 				if (!g_has_presented_frame && !g_rendered_content_this_frame)
 				{
 					if (rtd->side_by_side && rtd->doc->page_count > 1)
