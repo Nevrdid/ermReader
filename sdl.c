@@ -663,113 +663,23 @@ static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsig
 
 static void RenderTOCContent(SDL_Surface *display, int panel_width)
 {
-	SDL_Rect panel;
-	Uint32 sel_bg;
-	int panel_extent, content_w, content_h, origin_x, origin_y;
-	int x0, y0, line_h, visual_line_h, max_lines, start, i, indent, text_w;
-	int footer_h = GuiScale(40);
-	int pad = GuiScale(8), row_step = GuiScale(36), indent_step = GuiScale(21);
-	int footer_y, footer_font;
-	char footer[96];
-	Uint8 er, eg, eb;
-
+	SDLPanels_TOCRow *rows = NULL;
+	int i;
 	if (!g_toc_active) return;
-
-	/* Draw the TOC along the logical left edge. The final presentation
-	 * transform rotates this overlay with the reader. */
-	/* The cached MuPDF text surface is presented at 4/3 scale.
-	 * Keep the TOC panel narrower and account for that scale when
-	 * calculating how many rendered rows fit vertically. */
-	panel_extent = display->w * panel_width / 100;
-
-	origin_x = 0;
-	origin_y = 0;
-	content_w = panel_extent;
-	content_h = display->h;
-
-	panel.x = origin_x;
-	panel.y = origin_y;
-	panel.w = content_w;
-	panel.h = content_h;
-	/* This is an ARGB overlay: make the panel explicitly opaque.
-	 * SDL_MapRGB does not document the alpha value we need here. */
-	SDL_FillRect(display, &panel,
-		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
-
-	sel_bg = SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF);
-
-	x0 = origin_x + pad;
-	y0 = origin_y + pad;
-	line_h = GuiScale(27);
-	DrawUtf8(display, x0, y0, content_w - 2 * pad, line_h,
-		"Table of Contents", 0xE8, 0xE8, 0xE8);
-	y0 += row_step;
-	visual_line_h = (line_h * 4 + 2) / 3;
-	if (visual_line_h < line_h) visual_line_h = line_h;
-	/* Reserve a footer row for the panel's controller hints. */
-	max_lines = (origin_y + content_h - footer_h - y0) / visual_line_h;
-	if (max_lines < 0) max_lines = 0;
-
-	if (g_toc_count <= 0)
-	{
-		DrawUtf8(display, x0, y0, content_w - 16, line_h,
-			"No table of contents", 0xB8, 0xB8, 0xB8);
-		goto draw_footer;
-	}
-
-	start = 0;
-	if (g_toc_count > max_lines)
-	{
-		/* Keep the selected entry comfortably inside the viewport instead
-		 * of waiting until it reaches the very last visible row. */
-		start = g_toc_sel - (max_lines * 2 / 3);
-		if (start < 0) start = 0;
-		if (start + max_lines > g_toc_count) start = g_toc_count - max_lines;
-	}
-	for (i = start; i < g_toc_count && i < start + max_lines; i++)
-	{
-		TOCNode *n = g_toc_entries[i].node;
-		int y = y0 + (i - start) * line_h;
-
-		if (i == g_toc_sel) {
-			er = eg = 0xFF;
-			eb = 0x00;
-		} else {
-			er = eg = eb = 0xB8;
-		}
-
-		indent = x0 + g_toc_entries[i].depth * indent_step;
-		text_w = origin_x + content_w - indent - GuiScale(10);
-		if (text_w < 8) text_w = 8;
-		{
-			/* Keep the tree marker and title in one MuPDF text run. Separate
-			 * block items with the same y coordinate were laid out as separate
-			 * rows by MuPDF's HTML flow engine on the device. Four spaces keep
-			 * the title at the same visual x position as the former marker. */
-			char row[1024];
-			snprintf(row, sizeof(row), "%s    %s",
-				n->n_children > 0 ? (n->open ? "-" : "+") : "",
-				n->title ? n->title : "");
-			if (i == g_toc_sel)
-				SDLUI_QueueTextWithRowHighlight(display, indent + 2, y,
-					text_w, line_h, GuiScale(21), row, er, eg, eb,
-					origin_x, content_w, visual_line_h, sel_bg);
-			else
-				DrawUtf8(display, indent + 2, y, text_w, line_h,
-					row, er, eg, eb);
+	if (g_toc_count > 0) {
+		rows = calloc((size_t)g_toc_count, sizeof(*rows));
+		if (!rows) return;
+		for (i = 0; i < g_toc_count; i++) {
+			TOCNode *node = g_toc_entries[i].node;
+			rows[i].title = node->title ? node->title : "";
+			rows[i].depth = g_toc_entries[i].depth;
+			rows[i].expandable = node->n_children > 0;
+			rows[i].expanded = node->open;
 		}
 	}
-
-	draw_footer:
-	snprintf(footer, sizeof(footer), "A: go  Y: find  B: back  L1/R1: width");
-	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
-	footer_font = FitUITextFontSize(footer,
-		((content_w - 2 * pad) * 3) / 4, GuiScale(14), 8);
-	/* DrawUtf8/SDLUI_QueueText uses MuPDF CSS Y coordinates (3/4 of
-	 * framebuffer pixels), unlike SDL panel geometry above. */
-	footer_y = ((content_h - GuiScale(36)) * 3 + 2) / 4;
-	SDLUI_QueueText(display, x0, footer_y, content_w - 2 * pad,
-		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
+	SDLPanels_RenderTOC(display, g_gui_font_size, panel_width,
+		rows, g_toc_count, g_toc_sel);
+	free(rows);
 }
 
 static void RenderTOC(SDL_Surface *display, ErmReader_RTD *rtd)
@@ -2355,82 +2265,30 @@ static RState	OpenHelpPanel( unsigned short *flags )
 
 static void RenderHelpContent(SDL_Surface *display, ErmReader_RTD *rtd)
 {
-	SDL_Rect panel;
-	int x0, y0 = GuiScale(80), line_h = GuiScale(27), visual_line_h = GuiScale(36);
-	int visible, i, max_scroll, panel_extent, count, anchor;
-	int footer_h = GuiScale(40), footer_y, footer_font;
-	char footer[96];
-	if (!g_help_active)
-		return;
-
-	panel_extent = display->w * rtd->help_panel_width / 100;
-	panel.x = display->w - panel_extent; panel.y = 0;
-	panel.w = panel_extent; panel.h = display->h;
-	x0 = panel.x + GuiScale(4);
-	SDL_FillRect(display, &panel,
-		SDL_MapRGBA(display->format, 0x30, 0x30, 0x30, 0xFF));
-
-	DrawUtf8(display, x0, GuiScale(8), panel_extent - GuiScale(8), line_h,
-		"Controls", 0xFF, 0xFF, 0xCC);
-	visible = (display->h - y0 - footer_h) / visual_line_h;
-	if (visible < 1) visible = 1;
-	anchor = ((display->h * 3 / 4) - y0) / visual_line_h + 1;
-	if (anchor < 1) anchor = 1;
-	count = HelpVisibleLineCount();
-	max_scroll = count > visible ? count - visible : 0;
-	if (g_help_scroll > max_scroll) g_help_scroll = max_scroll;
-	if (g_help_selected >= count) g_help_selected = count ? count - 1 : 0;
-	if (g_help_selected < g_help_scroll) g_help_scroll = g_help_selected;
-	if (g_help_selected >= g_help_scroll + anchor)
-		g_help_scroll = g_help_selected - anchor + 1;
-
-	for (i = 0; i < visible && g_help_scroll + i < count; i++)
-	{
-		int source_line = HelpLineAtVisibleIndex(g_help_scroll + i);
-		int y = y0 + i * line_h;
+	SDLPanels_HelpRow rows[HELP_LINE_COUNT];
+	char text[HELP_LINE_COUNT][256];
+	int count = 0, i;
+	if (!g_help_active) return;
+	for (i = 0; i < HELP_LINE_COUNT; i++) {
 		int section;
+		char source_text[256];
 		const char *line;
-		char source_line_text[256];
-		char display_line[256];
-		Uint8 r = 0xD0, g = 0xD0, b = 0xD0;
-		if (source_line < 0) continue;
-		line = HelpLineText(rtd, source_line, source_line_text, sizeof(source_line_text));
-		section = HelpSectionForLine(source_line);
+		if (!HelpLineIsVisible(i)) continue;
+		line = HelpLineText(rtd, i, source_text, sizeof(source_text));
+		section = HelpSectionForLine(i);
 		if (section >= 0)
-		{
-			snprintf(display_line, sizeof(display_line), "%s %s",
+			snprintf(text[count], sizeof(text[count]), "%s %s",
 				g_help_section_open[section] ? "-" : "+", line);
-			r = 0xFF; g = 0xFF; b = 0xCC;
-		}
 		else
-			snprintf(display_line, sizeof(display_line), "%s", line);
-
-		if (g_help_scroll + i == g_help_selected) {
-			r = 0xFF;
-			g = 0xFF;
-			b = 0x00;
-			SDLUI_QueueTextWithRowHighlight(display, x0, y, panel_extent - 8,
-				line_h, GuiScale(21), display_line, r, g, b, panel.x, panel_extent,
-				visual_line_h,
-				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
-		} else {
-			DrawUtf8(display, x0, y, panel_extent - 8, line_h,
-				display_line, r, g, b);
-		}
+			snprintf(text[count], sizeof(text[count]), "%s", line);
+		rows[count].text = text[count];
+		rows[count].section = section >= 0;
+		rows[count].selected = count == g_help_selected;
+		rows[count].expanded = section >= 0 && g_help_section_open[section];
+		count++;
 	}
-	if (max_scroll > 0 && g_help_scroll < max_scroll)
-		DrawUtf8(display, panel.x + panel_extent - GuiScale(88),
-			display->h - footer_h - GuiScale(8), GuiScale(80), line_h,
-			"more", 0x80, 0x80, 0x90);
-	snprintf(footer, sizeof(footer), "D-pad: select/fold  L1/R1: width  B: back");
-	/* Fit to the actual hint and usable panel width, not a panel-size tier. */
-	footer_font = FitUITextFontSize(footer,
-		((panel_extent - GuiScale(8)) * 3) / 4, GuiScale(14), 8);
-	/* Match the TOC footer: MuPDF text Y is in CSS coordinates, not
-	 * framebuffer pixels. Keep the compact hint in one line. */
-	footer_y = ((display->h - GuiScale(36)) * 3 + 2) / 4;
-	SDLUI_QueueText(display, x0, footer_y, panel_extent - GuiScale(8),
-		GuiScale(20), footer_font, footer, 0xA0, 0xA0, 0xB0);
+	SDLPanels_RenderHelp(display, g_gui_font_size, rtd->help_panel_width,
+		rows, count, g_help_selected, g_help_scroll);
 }
 
 

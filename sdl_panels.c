@@ -41,6 +41,145 @@ static void PanelQueueTextWithRowHighlightPixels(SDL_Surface *display, int gui_f
 		highlight_x, highlight_width, highlight_height, highlight_color);
 }
 
+
+static int PanelEstimateTextWidth(const char *text, int font_size)
+{
+	const unsigned char *p = (const unsigned char *)text;
+	int width = 0;
+	for (; p && *p; p++) {
+		int units = 55;
+		if (*p == ' ') units = 28;
+		else if (strchr("ilI.,:;!'|", *p)) units = 25;
+		else if (strchr("mwMW@%&", *p)) units = 85;
+		else if (strchr("ABCDEFGHJKLMNOPQRSTUVWXYZ", *p)) units = 65;
+		width += (font_size * units + 99) / 100;
+	}
+	return width;
+}
+
+static int PanelFitFont(const char *text, int width, int preferred, int minimum)
+{
+	int estimate;
+	if (!text || width <= 0 || preferred <= 0) return preferred;
+	estimate = PanelEstimateTextWidth(text, preferred);
+	if (estimate <= width) return preferred;
+	estimate = preferred * width / estimate;
+	return estimate < minimum ? minimum : estimate;
+}
+
+static void PanelFill(SDL_Surface *display, SDL_Rect *rect, Uint8 r, Uint8 g, Uint8 b)
+{
+	SDL_FillRect(display, rect, SDL_MapRGBA(display->format, r, g, b, 0xFF));
+}
+
+static void PanelFooter(SDL_Surface *display, int gui_font_size, int x, int y,
+	int width, const char *text)
+{
+	int font = PanelFitFont(text, (width * 3) / 4,
+		PanelScale(14, gui_font_size), 8);
+	SDLUI_QueueText(display, x, (y * 3 + 2) / 4, width,
+		PanelScale(20, gui_font_size), font, text, 0xA0, 0xA0, 0xB0);
+}
+
+void SDLPanels_RenderTOC(SDL_Surface *display, int gui_font_size, int panel_width,
+	const SDLPanels_TOCRow *rows, int count, int selection)
+{
+	SDL_Rect panel;
+	int extent = display->w * panel_width / 100;
+	int pad = PanelScale(8, gui_font_size);
+	int x = pad, y = pad, line_h = PanelScale(27, gui_font_size);
+	int visual_h = (line_h * 4 + 2) / 3;
+	int footer_h = PanelScale(40, gui_font_size);
+	int max_lines, start = 0, i, indent_step = PanelScale(21, gui_font_size);
+	const char *footer = "A: go  Y: find  B: back  L1/R1: width";
+	panel.x = 0; panel.y = 0; panel.w = extent; panel.h = display->h;
+	PanelFill(display, &panel, 0x30, 0x30, 0x30);
+	PanelDrawUtf8Pixels(display, gui_font_size, x, y, extent - 2 * pad,
+		line_h, 21, "Table of Contents", 0xE8, 0xE8, 0xE8);
+	y += PanelScale(36, gui_font_size);
+	if (visual_h < line_h) visual_h = line_h;
+	max_lines = (display->h - footer_h - y) / visual_h;
+	if (max_lines < 0) max_lines = 0;
+	if (count <= 0) {
+		PanelDrawUtf8Pixels(display, gui_font_size, x, y, extent - 2 * pad,
+			line_h, 21, "No table of contents", 0xB8, 0xB8, 0xB8);
+	} else {
+		if (count > max_lines) {
+			start = selection - (max_lines * 2 / 3);
+			if (start < 0) start = 0;
+			if (start + max_lines > count) start = count - max_lines;
+		}
+		for (i = start; i < count && i < start + max_lines; i++) {
+			char row[1024];
+			int indent = x + rows[i].depth * indent_step;
+			int text_w = extent - indent - PanelScale(10, gui_font_size);
+			int row_y = y + (i - start) * line_h;
+			if (text_w < 8) text_w = 8;
+			snprintf(row, sizeof(row), "%s    %s",
+				rows[i].expandable ? (rows[i].expanded ? "-" : "+") : "",
+				rows[i].title ? rows[i].title : "");
+			if (i == selection)
+				PanelQueueTextWithRowHighlightPixels(display, gui_font_size,
+					indent + 2, row_y, text_w, line_h, 21, row,
+					0xFF, 0xFF, 0x00, 0, extent, visual_h,
+					SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+			else
+				PanelDrawUtf8Pixels(display, gui_font_size, indent + 2,
+					row_y, text_w, line_h, 21, row, 0xB8, 0xB8, 0xB8);
+		}
+	}
+	PanelFooter(display, gui_font_size, x,
+		display->h - PanelScale(36, gui_font_size), extent - 2 * pad, footer);
+}
+
+void SDLPanels_RenderHelp(SDL_Surface *display, int gui_font_size, int panel_width,
+	const SDLPanels_HelpRow *rows, int count, int selection, int scroll)
+{
+	SDL_Rect panel;
+	int extent = display->w * panel_width / 100;
+	int x = display->w - extent + PanelScale(4, gui_font_size);
+	int y = PanelScale(80, gui_font_size);
+	int line_h = PanelScale(27, gui_font_size);
+	int visual_h = PanelScale(36, gui_font_size);
+	int footer_h = PanelScale(40, gui_font_size);
+	int visible = (display->h - y - footer_h) / visual_h;
+	int max_scroll, i;
+	const char *footer = "D-pad: select/fold  L1/R1: width  B: back";
+	panel.x = display->w - extent; panel.y = 0; panel.w = extent; panel.h = display->h;
+	PanelFill(display, &panel, 0x30, 0x30, 0x30);
+	PanelDrawUtf8Pixels(display, gui_font_size, x, PanelScale(8, gui_font_size),
+		extent - PanelScale(8, gui_font_size), line_h, 21, "Controls",
+		0xFF, 0xFF, 0xCC);
+	if (visible < 1) visible = 1;
+	max_scroll = count > visible ? count - visible : 0;
+	if (scroll > max_scroll) scroll = max_scroll;
+	for (i = 0; i < visible && scroll + i < count; i++) {
+		const SDLPanels_HelpRow *row = &rows[scroll + i];
+		int row_y = y + i * line_h;
+		Uint8 red = row->section ? 0xFF : 0xD0;
+		Uint8 green = row->section ? 0xFF : 0xD0;
+		Uint8 blue = row->section ? 0xCC : 0xD0;
+		if (row->selected)
+			PanelQueueTextWithRowHighlightPixels(display, gui_font_size, x,
+				row_y, extent - PanelScale(8, gui_font_size), line_h, 21,
+				row->text, 0xFF, 0xFF, 0x00, panel.x, extent, visual_h,
+				SDL_MapRGBA(display->format, 0x2E, 0x2E, 0x5E, 0xFF));
+		else
+			PanelDrawUtf8Pixels(display, gui_font_size, x, row_y,
+				extent - PanelScale(8, gui_font_size), line_h, 21,
+				row->text, red, green, blue);
+	}
+	if (max_scroll > 0 && scroll < max_scroll)
+		PanelDrawUtf8Pixels(display, gui_font_size,
+			panel.x + extent - PanelScale(88, gui_font_size),
+			display->h - footer_h - PanelScale(8, gui_font_size),
+			PanelScale(80, gui_font_size), line_h, 21, "more", 0x80, 0x80, 0x90);
+	PanelFooter(display, gui_font_size, x,
+		display->h - PanelScale(36, gui_font_size),
+		extent - PanelScale(8, gui_font_size), footer);
+}
+
+
 void SDLPanels_RenderMainMenu(SDL_Surface *display, int gui_font_size, int selection)
 {
 	SDL_Rect panel, border;
