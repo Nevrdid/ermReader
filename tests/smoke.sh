@@ -210,6 +210,42 @@ check_count "$CBZ" "CBZ"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 
+# Reader startup options are parsed before headless dispatch. Exercise every
+# option family here so CLI cleanup cannot silently change accepted syntax.
+for mode in width height page none; do
+    reader_status 0 "fit mode: $mode" "-fit=$mode" -page-count "$PDF"
+done
+reader_status 1 "invalid fit mode" -fit=stretch -page-count "$PDF"
+
+for degrees in 0 90 180 270; do
+    reader_status 0 "reader rotation: $degrees" "-rotation=$degrees" -page-count "$PDF"
+    reader_status 0 "display rotation: $degrees" "-display-rotation=$degrees" -page-count "$PDF"
+done
+reader_status 1 "invalid reader rotation" -rotation=45 -page-count "$PDF"
+reader_status 1 "invalid display rotation" -display-rotation=45 -page-count "$PDF"
+
+reader_status 0 "right-to-left option" -rtl -page-count "$PDF"
+reader_status 0 "left-to-right option" -rtl -ltr -page-count "$PDF"
+reader_status 0 "Xbox controller layout" -controller-layout=xbox -page-count "$PDF"
+reader_status 0 "Nintendo controller layout" -controller-layout=nintendo -page-count "$PDF"
+reader_status 1 "invalid controller layout" -controller-layout=playstation -page-count "$PDF"
+
+reader_status 0 "bare face-button rotation" -face-button-rotation -page-count "$PDF"
+reader_status 0 "enabled face-button rotation" -face-button-rotation=true -page-count "$PDF"
+reader_status 0 "numeric enabled face-button rotation" -face-button-rotation=1 -page-count "$PDF"
+reader_status 0 "disabled face-button rotation" -face-button-rotation=false -page-count "$PDF"
+reader_status 0 "numeric disabled face-button rotation" -face-button-rotation=0 -page-count "$PDF"
+reader_status 1 "invalid face-button rotation value" -face-button-rotation=yes -page-count "$PDF"
+
+reader_status 0 "minimum MuPDF cache" -cache=1 -page-count "$PDF"
+reader_status 0 "maximum MuPDF cache" -cache=1024 -page-count "$PDF"
+reader_status 1 "zero MuPDF cache" -cache=0 -page-count "$PDF"
+reader_status 1 "oversized MuPDF cache" -cache=1025 -page-count "$PDF"
+reader_status 1 "non-numeric MuPDF cache" -cache=large -page-count "$PDF"
+
+reader_status 0 "fullscreen option" -fullscreen -page-count "$PDF"
+reader_status 0 "windowed option" -fullscreen -no-fullscreen -page-count "$PDF"
+
 # Scroll and zoom fractions accept decimal and numerator/denominator forms.
 reader_status 0 "decimal scroll step" -step=0.2 -page-count "$PDF"
 reader_status 0 "decimal zoom step" -zoomstep=0.25 -page-count "$PDF"
