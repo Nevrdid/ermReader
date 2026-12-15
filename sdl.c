@@ -527,6 +527,9 @@ static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 	return delta;
 }
 
+static int GetLogicalSpreadMetricsForPage(ErmReader_RTD *rtd,
+    SDL_Surface *display, int page, double *scale, int *lp, int *rp,
+    int *lw, int *lh, int *rw, int *rh);
 static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh);
 
@@ -766,8 +769,9 @@ static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	}
 }
 
-static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
-    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh)
+static int GetLogicalSpreadMetricsForPage(ErmReader_RTD *rtd,
+    SDL_Surface *display, int page, double *scale, int *lp, int *rp,
+    int *lw, int *lh, int *rw, int *rh)
 {
     ErmReader_Document *doc = rtd->doc;
     double lpage_w, lpage_h, rpage_w, rpage_h, fit_w, fit_h;
@@ -777,12 +781,12 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
     /* Pairing slots are fixed. The cover-offset mode leaves page zero
      * alone, then pairs (1,2), (3,4), and so on. A mismatch splits its slot;
      * it never shifts either page into another pair. */
-    if (rtd->cover_page_offset && doc->page_cur == 0)
+    if (rtd->cover_page_offset && page == 0)
         return 0;
     {
         int first = rtd->cover_page_offset
-            ? 1 + ((doc->page_cur - 1) / 2) * 2
-            : (doc->page_cur / 2) * 2;
+            ? 1 + ((page - 1) / 2) * 2
+            : (page / 2) * 2;
         *lp = first;
         *rp = first + 1;
     }
@@ -821,6 +825,13 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
         || db_device_size(doc->doc, *rp, (float)*scale, rw, rh))
         return 0;
     return 1;
+}
+
+static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
+    double *scale, int *lp, int *rp, int *lw, int *lh, int *rw, int *rh)
+{
+    return GetLogicalSpreadMetricsForPage(rtd, display, rtd->doc->page_cur,
+        scale, lp, rp, lw, lh, rw, rh);
 }
 
 /* Position a newly selected page/spread at the requested entry corner.
@@ -1073,14 +1084,12 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	int *count, int *spread_w, int *spread_h, double *scale)
 {
 	ErmReader_Document *doc = rtd->doc;
-	int saved_page = doc->page_cur;
 	int lp, rp, lw, lh, rw, rh;
 	int result = 0;
 
-	doc->page_cur = page;
 	if (rtd->side_by_side && doc->page_count > 1
-		&& GetLogicalSpreadMetrics(rtd, display, scale, &lp, &rp,
-			&lw, &lh, &rw, &rh))
+		&& GetLogicalSpreadMetricsForPage(rtd, display, page, scale,
+			&lp, &rp, &lw, &lh, &rw, &rh))
 	{
 		pages[0] = lp; pages[1] = rp;
 		widths[0] = lw; widths[1] = rw;
@@ -1113,7 +1122,6 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 		*spread_w = w; *spread_h = h;
 		result = 1;
 	}
-	doc->page_cur = saved_page;
 	return result;
 }
 
