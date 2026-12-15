@@ -872,7 +872,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
 			break;
-		case HELP_LINE_CYCLE_FIT:
+		case 3:
 			if (!rtd->side_by_side) break;
 			rtd->cover_page_offset = !rtd->cover_page_offset;
 			doc->xoffset = doc->yoffset = 0;
