@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 #include <mupdf/fitz.h>
 #include "document_backend.h"
 #include "document_backend_internal.h"
@@ -40,6 +41,14 @@ static int alloc_page_metadata(int count, unsigned char **errors,
 	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid);
 static void free_page_metadata(unsigned char **errors,
 	unsigned char **warnings, fz_rect **bounds, unsigned char **bounds_valid);
+
+static double db_monotonic_seconds(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts))
+		return 0.0;
+	return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0;
+}
 
 static int scan_font_catalog(void)
 {
@@ -621,6 +630,8 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 			}
 		}
+		if (debug_timing)
+			timing_restore = db_monotonic_seconds();
 	}
 	fz_catch(ctx)
 	{
@@ -800,6 +811,10 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	char *style_css = NULL;
 	int old_page, old_chapter_pages = 0;
 	int new_count = 0, new_page = 0, ok = 1;
+	int debug_timing = getenv("ERMREADER_DEBUG_LAYOUT") != NULL;
+	double timing_start = 0.0, timing_bookmark = 0.0;
+	double timing_css = 0.0, timing_style = 0.0, timing_layout = 0.0;
+	double timing_count = 0.0, timing_metadata = 0.0, timing_restore = 0.0;
 
 	if (!d || !page || !isfinite(width) || !isfinite(height) || !isfinite(em)
 		|| width <= 0 || height <= 0 || em <= 0)
@@ -808,6 +823,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 		return 0;
 
 	ctx = d->ctx;
+	if (debug_timing)
+		timing_start = db_monotonic_seconds();
 	old_page = *page;
 	if (old_page < 0) old_page = 0;
 	if (d->page_count > 0 && old_page >= d->page_count)
@@ -849,11 +866,15 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 				}
 			}
 		}
+		if (debug_timing)
+			timing_bookmark = db_monotonic_seconds();
 		/* MuPDF's EPUB style callback invalidates parsed chapter data. Only
 		 * apply the stylesheet when its effective contents actually change;
 		 * viewport, rotation, spread and font-size relayouts should reuse the
 		 * already parsed chapters. The bookmark was made before any style change. */
 		style_css = build_user_css();
+		if (debug_timing)
+			timing_css = db_monotonic_seconds();
 		if (!d->style_applied
 			|| (!!style_css != !!d->applied_style_css)
 			|| (style_css && strcmp(style_css, d->applied_style_css))) {
@@ -864,13 +885,21 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory caching EPUB stylesheet");
 			d->style_applied = 1;
 		}
+		if (debug_timing)
+			timing_style = db_monotonic_seconds();
 		fz_layout_document(ctx, d->doc, width, height, em);
+		if (debug_timing)
+			timing_layout = db_monotonic_seconds();
 		new_count = fz_count_pages(ctx, d->doc);
+		if (debug_timing)
+			timing_count = db_monotonic_seconds();
 		if (new_count <= 0)
 			fz_throw(ctx, FZ_ERROR_GENERIC, "reflowable document has no pages");
 		if (alloc_page_metadata(new_count, &errors, &warnings, &bounds,
 			&bounds_valid))
 			fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory updating layout metadata");
+		if (debug_timing)
+			timing_metadata = db_monotonic_seconds();
 		new_page = 0;
 		if (old_location.chapter >= 0) {
 			location = fz_lookup_bookmark(ctx, d->doc, bookmark);
@@ -904,6 +933,23 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 	{
 		db_set_error(d, fz_caught_message(ctx));
 		ok = 0;
+	}
+	if (debug_timing) {
+		double finished = db_monotonic_seconds();
+		fprintf(stderr,
+			"ermReader layout timing: ok=%d old_page=%d new_pages=%d "
+			"viewport=%.0fx%.0f em=%.2f bookmark=%.2fms css=%.2fms "
+			"style=%.2fms layout=%.2fms count=%.2fms metadata=%.2fms "
+			"restore=%.2fms total=%.2fms\\n",
+			ok, old_page, new_count, width, height, em,
+			timing_bookmark ? (timing_bookmark - timing_start) * 1000.0 : -1.0,
+			timing_css && timing_bookmark ? (timing_css - timing_bookmark) * 1000.0 : -1.0,
+			timing_style && timing_css ? (timing_style - timing_css) * 1000.0 : -1.0,
+			timing_layout && timing_style ? (timing_layout - timing_style) * 1000.0 : -1.0,
+			timing_count && timing_layout ? (timing_count - timing_layout) * 1000.0 : -1.0,
+			timing_metadata && timing_count ? (timing_metadata - timing_count) * 1000.0 : -1.0,
+			timing_restore && timing_metadata ? (timing_restore - timing_metadata) * 1000.0 : -1.0,
+			(finished - timing_start) * 1000.0);
 	}
 	free(style_css);
 	style_css = NULL;
