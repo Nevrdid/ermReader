@@ -329,7 +329,7 @@ int SDLView_ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double 
  * unchanged across reader rotations: horizontal remains side-by-side and
  * pages remain side-by-side from the user's viewing orientation. */
 static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
-	int page, int x1, int y1, int x2)
+	int gui_font_size, int page, int x1, int y1, int x2)
 {
 	if (!db_page_has_warnings(doc->doc, page))
 		return;
@@ -337,7 +337,7 @@ static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	{
 		SDL_Rect marker = { x2 - 18, y1 + 4, 14, 14 };
 		SDL_FillRect(display, &marker, SDL_MapRGB(display->format, 0xD0, 0x90, 0x20));
-		SDLUI_DrawString(display, rtd->gui_font_size, marker.x + 3, marker.y + 1, "!",
+		SDLUI_DrawString(display, gui_font_size, marker.x + 3, marker.y + 1, "!",
 			SDL_MapRGB(display->format, 0x00, 0x00, 0x00));
 	}
 	if (db_take_page_warning(doc->doc, page))
@@ -638,7 +638,7 @@ static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
             x1 - px, y1 - py, x2 - x1, y2 - y1, x1, y1);
         if (result == 0) {
             *rendered_content = true;
-            RenderPageWarning(display, rtd->doc, page, x1, y1, x2);
+            RenderPageWarning(display, rtd->doc, rtd->gui_font_size, page, x1, y1, x2);
             return;
         }
         error = result == -2 ? SDL_GetError() : db_error_message(rtd->doc->doc);
