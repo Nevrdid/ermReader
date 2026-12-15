@@ -45,8 +45,6 @@
 #include "sdl_ui_text.h"
 #include "sdl_view.h"
 
-void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color);
-
 static Uint8 *DstPixel(SDL_Surface *d, int lx, int ly)
 {
 	return (Uint8 *)d->pixels + ly * d->pitch + lx * d->format->BytesPerPixel;
@@ -339,7 +337,7 @@ static void RenderPageWarning(SDL_Surface *display, ErmReader_Document *doc,
 	{
 		SDL_Rect marker = { x2 - 18, y1 + 4, 14, 14 };
 		SDL_FillRect(display, &marker, SDL_MapRGB(display->format, 0xD0, 0x90, 0x20));
-		DrawString(display, marker.x + 3, marker.y + 1, "!",
+		SDLUI_DrawString(display, rtd->gui_font_size, marker.x + 3, marker.y + 1, "!",
 			SDL_MapRGB(display->format, 0x00, 0x00, 0x00));
 	}
 	if (db_take_page_warning(doc->doc, page))
@@ -649,9 +647,9 @@ static void RenderLogicalSpreadPage(ErmReader_RTD *rtd, SDL_Surface *display,
         SDL_Rect failed = { x1, y1, x2 - x1, y2 - y1 };
         SDL_FillRect(display, &failed, SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
         SDL_SetClipRect(display, &failed);
-        DrawString(display, x1 + 8, y1 + 8, "Page cannot be rendered",
+        SDLUI_DrawString(display, rtd->gui_font_size, x1 + 8, y1 + 8, "Page cannot be rendered",
             SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
-        DrawString(display, x1 + 8, y1 + 30, error,
+        SDLUI_DrawString(display, rtd->gui_font_size, x1 + 8, y1 + 30, error,
             SDL_MapRGB(display->format, 0xE0, 0xE0, 0xE0));
         SDL_SetClipRect(display, NULL);
         fprintf(stderr, "ermReader: logical spread rendering failed on page %d: %s\n",
