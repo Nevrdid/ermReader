@@ -39,7 +39,7 @@ resolve_tool() {
   echo "Required tool not found: $1" >&2
   exit 1
  }
- printf '%s\\n' "$TOOL_PATH"
+ printf '%s\n' "$TOOL_PATH"
 }
 CC_BASE=$(resolve_tool "${CROSS_COMPILE:-}gcc")
 AR=$(resolve_tool "${CROSS_COMPILE:-}ar")
@@ -66,7 +66,7 @@ if ! command -v cmake >/dev/null 2>&1; then
  echo "CMake 3.17 or newer is required to build libarchive." >&2
  exit 1
 fi
-CMAKE_VERSION=$(cmake --version | sed -n '1s/[^0-9.]*\\([0-9][0-9.]*\\).*/\\1/p')
+CMAKE_VERSION=$(cmake --version | sed -n '1s/[^0-9.]*\([0-9][0-9.]*\).*/\1/p')
 CMAKE_MAJOR=$(printf '%s' "$CMAKE_VERSION" | cut -d. -f1)
 CMAKE_MINOR=$(printf '%s' "$CMAKE_VERSION" | cut -d. -f2)
 if [ "$CMAKE_MAJOR" -lt 3 ] || { [ "$CMAKE_MAJOR" -eq 3 ] && [ "$CMAKE_MINOR" -lt 17 ]; }; then
@@ -89,13 +89,13 @@ if [ ! -d "libarchive-$LIBARCHIVE_VER" ]; then
   exit 1
  fi
  if command -v sha256sum >/dev/null 2>&1; then
-  if ! printf '%s  %s\\n' "$LIBARCHIVE_SHA256" "$ARCHIVE" | sha256sum -c -; then
+  if ! printf '%s  %s\n' "$LIBARCHIVE_SHA256" "$ARCHIVE" | sha256sum -c -; then
    echo "Removing the invalid libarchive archive; it will be downloaded again next time." >&2
    rm -f "$ARCHIVE"
    exit 1
   fi
  elif command -v shasum >/dev/null 2>&1; then
-  if ! printf '%s  %s\\n' "$LIBARCHIVE_SHA256" "$ARCHIVE" | shasum -a 256 -c -; then
+  if ! printf '%s  %s\n' "$LIBARCHIVE_SHA256" "$ARCHIVE" | shasum -a 256 -c -; then
    echo "Removing the invalid libarchive archive; it will be downloaded again next time." >&2
    rm -f "$ARCHIVE"
    exit 1
@@ -109,43 +109,43 @@ fi
 SOURCE_DIR="$WORK/libarchive-$LIBARCHIVE_VER"
 BUILD_DIR="$WORK/build-$ARCH"
 [ "$CLEAN" = 1 ] && rm -rf "$BUILD_DIR"
-set -- \\
- -DCMAKE_BUILD_TYPE=Release \\
- "-DCMAKE_INSTALL_PREFIX=$LIBARCHIVE_PREFIX" \\
- -DCMAKE_INSTALL_LIBDIR=lib \\
- "-DCMAKE_C_COMPILER=$CC_BASE" \\
- "-DCMAKE_AR=$AR" \\
- "-DCMAKE_RANLIB=$RANLIB" \\
- "-DCMAKE_C_FLAGS=-O2 -ffunction-sections -fdata-sections $ARCHFLAGS" \\
- -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \\
- -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \\
- -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \\
- -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \\
- -DBUILD_SHARED_LIBS=OFF \\
- -DENABLE_INSTALL=ON \\
- -DENABLE_TEST=OFF \\
- -DENABLE_TAR=OFF \\
- -DENABLE_CPIO=OFF \\
- -DENABLE_CAT=OFF \\
- -DENABLE_UNZIP=OFF \\
- -DENABLE_ACL=OFF \\
- -DENABLE_XATTR=OFF \\
- -DENABLE_ICONV=OFF \\
- -DENABLE_OPENSSL=OFF \\
- -DENABLE_NETTLE=OFF \\
- -DENABLE_MBEDTLS=OFF \\
- -DENABLE_MD=OFF \\
- -DENABLE_LIBB2=OFF \\
- -DENABLE_LZ4=ON \\
- -DENABLE_LZO=OFF \\
- -DENABLE_LZMA=ON \\
- -DENABLE_ZSTD=ON \\
- -DENABLE_ZLIB=ON \\
- -DENABLE_BZip2=ON \\
- -DENABLE_LIBXML2=OFF \\
- -DENABLE_BSDXML=OFF \\
- -DENABLE_EXPAT=OFF \\
- -DENABLE_PCREPOSIX=OFF \\
+set -- \
+ -DCMAKE_BUILD_TYPE=Release \
+ "-DCMAKE_INSTALL_PREFIX=$LIBARCHIVE_PREFIX" \
+ -DCMAKE_INSTALL_LIBDIR=lib \
+ "-DCMAKE_C_COMPILER=$CC_BASE" \
+ "-DCMAKE_AR=$AR" \
+ "-DCMAKE_RANLIB=$RANLIB" \
+ "-DCMAKE_C_FLAGS=-O2 -ffunction-sections -fdata-sections $ARCHFLAGS" \
+ -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+ -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+ -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+ -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+ -DBUILD_SHARED_LIBS=OFF \
+ -DENABLE_INSTALL=ON \
+ -DENABLE_TEST=OFF \
+ -DENABLE_TAR=OFF \
+ -DENABLE_CPIO=OFF \
+ -DENABLE_CAT=OFF \
+ -DENABLE_UNZIP=OFF \
+ -DENABLE_ACL=OFF \
+ -DENABLE_XATTR=OFF \
+ -DENABLE_ICONV=OFF \
+ -DENABLE_OPENSSL=OFF \
+ -DENABLE_NETTLE=OFF \
+ -DENABLE_MBEDTLS=OFF \
+ -DENABLE_MD=OFF \
+ -DENABLE_LIBB2=OFF \
+ -DENABLE_LZ4=ON \
+ -DENABLE_LZO=OFF \
+ -DENABLE_LZMA=ON \
+ -DENABLE_ZSTD=ON \
+ -DENABLE_ZLIB=ON \
+ -DENABLE_BZip2=ON \
+ -DENABLE_LIBXML2=OFF \
+ -DENABLE_BSDXML=OFF \
+ -DENABLE_EXPAT=OFF \
+ -DENABLE_PCREPOSIX=OFF \
  -DENABLE_PCRE2POSIX=OFF
 if [ "$ARCH" != native ]; then
  set -- "$@" -DCMAKE_SYSTEM_NAME=Linux "-DCMAKE_SYSTEM_PROCESSOR=$PROCESSOR"
