@@ -64,6 +64,7 @@ does not mean those features are enabled in ermReader.
 
 - Patches:
   - [`patches/mupdf-1.28.7-libarchive-formats.patch`](patches/mupdf-1.28.7-libarchive-formats.patch)
+  - [`patches/mupdf-1.28.7-markdown-alias.patch`](patches/mupdf-1.28.7-markdown-alias.patch)
   - [`patches/mupdf-1.28.7-markdown-resources.patch`](patches/mupdf-1.28.7-markdown-resources.patch)
 - The libarchive patch registers only ZIP, RAR, and RAR5 formats instead of
   every format provided by libarchive. The Markdown patch adds the common
