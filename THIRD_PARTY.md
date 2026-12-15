@@ -54,8 +54,8 @@ configuration:
 - Uses `mujs=no` and `extract=no` so MuPDF does not compile the unused MuJS
   JavaScript engine or its third-party document-conversion helpers. Barcode
   support is also explicitly disabled.
-- Restricts the drawing backend to its RGB plotter, matching ermReader's
-  three-channel RGB/BGR framebuffers. Grayscale, CMYK, and arbitrary
+- Keeps the grayscale plotter for internal masks and the RGB plotter for
+  ermReader's three-channel RGB/BGR framebuffers. CMYK and arbitrary
   multi-component plotters are omitted, along with spot-colour/overprint
   simulation. PDF colour spaces are still rendered into the reader's RGB/BGR
   output; this build does not provide print-oriented overprint simulation.
