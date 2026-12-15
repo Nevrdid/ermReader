@@ -48,6 +48,45 @@ int main(void)
     };
     int rotation, i, layout, rotate, hotkey;
 
+    {
+        static const int printed[2][4] = {
+            { SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+              SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y },
+            { SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A,
+              SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X }
+        };
+        int layout, button;
+        for (layout = 0; layout < 2; layout++)
+            for (button = 0; button < 4; button++)
+                check("Printed controller face label",
+                    ermreader_physical_button_label(physical_faces[button], layout),
+                    printed[layout][button]);
+    }
+
+    /* Verify the complete logical-action -> physical-position -> printed-label
+     * path for every rotation in Xbox layout, not just each helper separately. */
+    {
+        static const int expected_labels[4][4] = {
+            { SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+              SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y },
+            { SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_Y,
+              SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_X },
+            { SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
+              SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A },
+            { SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_A,
+              SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_B }
+        };
+        int logical, physical;
+        for (rotation = 0; rotation < 4; rotation++)
+            for (logical = 0; logical < 4; logical++) {
+                physical = ermreader_physical_button_for_logical(
+                    physical_faces[logical], rotation, 1, 1);
+                check("Complete Help face-label mapping",
+                    ermreader_physical_button_label(physical, 1),
+                    expected_labels[rotation][logical]);
+            }
+    }
+
     for (rotation = 0; rotation < 4; rotation++) {
         for (i = 0; i < 4; i++) {
             int expected = face[rotation][i];

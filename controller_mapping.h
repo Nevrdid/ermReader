@@ -12,4 +12,7 @@ int ermreader_map_controller_button(int button, int rotation, int xbox_layout,
 int ermreader_physical_button_for_logical(int logical_button, int rotation,
     int xbox_layout, int face_buttons_rotate);
 
+/* Return the printed face-button label for an SDL physical position. */
+int ermreader_physical_button_label(int physical_button, int xbox_layout);
+
 #endif

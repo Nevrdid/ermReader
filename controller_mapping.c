@@ -110,3 +110,20 @@ int ermreader_physical_button_for_logical(int logical_button, int rotation,
     }
     return -1;
 }
+
+/* Translate an SDL face-button position into the printed label used by
+ * the selected controller layout. SDL's button IDs use Xbox positions;
+ * the configured Xbox layout swaps the A/B and X/Y physical labels. */
+int ermreader_physical_button_label(int physical_button, int xbox_layout)
+{
+    if (!xbox_layout)
+        return physical_button;
+
+    switch (physical_button) {
+    case SDL_CONTROLLER_BUTTON_A: return SDL_CONTROLLER_BUTTON_B;
+    case SDL_CONTROLLER_BUTTON_B: return SDL_CONTROLLER_BUTTON_A;
+    case SDL_CONTROLLER_BUTTON_X: return SDL_CONTROLLER_BUTTON_Y;
+    case SDL_CONTROLLER_BUTTON_Y: return SDL_CONTROLLER_BUTTON_X;
+    default: return physical_button;
+    }
+}

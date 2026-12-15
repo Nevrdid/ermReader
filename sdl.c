@@ -148,6 +148,7 @@ static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 
 static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
+static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count);
 
 static const char	*g_help_lines[] = {
 	"Game controller controls",
@@ -403,6 +404,7 @@ static const char *HelpPhysicalFaceButton(ErmReader_RTD *rtd, int logical_button
 	int physical = ermreader_physical_button_for_logical(logical_button,
 		rtd->doc->rotation, rtd->xbox_layout, rtd->face_buttons_rotate);
 
+	physical = ermreader_physical_button_label(physical, rtd->xbox_layout);
 	switch (physical)
 	{
 		case SDL_CONTROLLER_BUTTON_A: return "A";
@@ -418,12 +420,38 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 	const char *a = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_A);
 	const char *b = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_B);
 	const char *x = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_X);
+	const char *y = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_Y);
 
 	switch (line)
 	{
 		case 3:
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
 			return buffer;
+		case 4:
+		{
+			char zoom_buttons[8];
+			/* Logical Y zooms out; logical X zooms in. */
+			snprintf(zoom_buttons, sizeof(zoom_buttons), "%s / %s", y, x);
+			snprintf(buffer, size, "%-14s Zoom out / zoom in", zoom_buttons);
+			return buffer;
+		}
+		case 5:
+		{
+			int left_delta = LogicalShoulderPageDelta(rtd, 1, 1);
+			int right_delta = LogicalShoulderPageDelta(rtd, 0, 1);
+			snprintf(buffer, size, "L1 / R1        %s / %s in reading order",
+				left_delta < 0 ? "Previous" : "Next",
+				right_delta < 0 ? "Previous" : "Next");
+			return buffer;
+		}
+		case 6:
+		{
+			int left_delta = LogicalShoulderPageDelta(rtd, 1, 10);
+			int right_delta = LogicalShoulderPageDelta(rtd, 0, 10);
+			snprintf(buffer, size, "L2 / R2        Jump %+d / %+d pages",
+				left_delta, right_delta);
+			return buffer;
+		}
 		case 9:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
 			return buffer;
