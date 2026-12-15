@@ -24,58 +24,29 @@
 static fz_context *g_ctx;
 static fz_context *g_ui_ctx;
 
-/* Register only formats used by ermReader. MuPDF's generic registrar also
- * pulls in its gzip-wrapped document handler, which is not a supported reader
- * format. Keep this list aligned with build-mupdf.sh and the smoke fixtures. */
-#if FZ_ENABLE_PDF
+/* Register only formats used by ermReader. Keep this explicit list aligned
+ * with build-mupdf.sh. Do not guard these declarations with FZ_ENABLE_*:
+ * MuPDF's feature defines are build flags and are not exported to this TU. */
 extern fz_document_handler pdf_document_handler;
-#endif
-#if FZ_ENABLE_SVG
 extern fz_document_handler svg_document_handler;
-#endif
-#if FZ_ENABLE_CBZ
 extern fz_document_handler cbz_document_handler;
-#endif
-#if FZ_ENABLE_HTML
 extern fz_document_handler html_document_handler;
 extern fz_document_handler xhtml_document_handler;
-#if FZ_ENABLE_MD
 extern fz_document_handler md_document_handler;
-#endif
-#endif
-#if FZ_ENABLE_TXT
 extern fz_document_handler txt_document_handler;
-#endif
-#if FZ_ENABLE_EPUB
 extern fz_document_handler epub_document_handler;
-#endif
 
 static void register_ermreader_document_handlers(fz_context *ctx)
 {
-#if FZ_ENABLE_PDF
 	fz_register_document_handler(ctx, &pdf_document_handler);
-#endif
-#if FZ_ENABLE_SVG
 	fz_register_document_handler(ctx, &svg_document_handler);
-#endif
-#if FZ_ENABLE_CBZ
 	fz_register_document_handler(ctx, &cbz_document_handler);
-#endif
-#if FZ_ENABLE_HTML
 	fz_register_document_handler(ctx, &html_document_handler);
 	fz_register_document_handler(ctx, &xhtml_document_handler);
-#if FZ_ENABLE_MD
 	fz_register_document_handler(ctx, &md_document_handler);
-#endif
-#endif
-#if FZ_ENABLE_TXT
 	fz_register_document_handler(ctx, &txt_document_handler);
-#endif
-#if FZ_ENABLE_EPUB
 	fz_register_document_handler(ctx, &epub_document_handler);
-#endif
 }
-
 fz_context *db_ui_context(void)
 {
     return g_ui_ctx;
