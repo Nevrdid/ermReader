@@ -48,11 +48,44 @@ int main(void)
     };
     int rotation, i, layout, rotate, hotkey;
 
-    check("Xbox printed A label is east", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_B, 1), SDL_CONTROLLER_BUTTON_A);
-    check("Xbox printed B label is south", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_A, 1), SDL_CONTROLLER_BUTTON_B);
-    check("Xbox printed X label is north", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_Y, 1), SDL_CONTROLLER_BUTTON_X);
-    check("Xbox printed Y label is west", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_X, 1), SDL_CONTROLLER_BUTTON_Y);
-    check("Nintendo printed labels", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_A, 0), SDL_CONTROLLER_BUTTON_A);
+    {
+        static const int printed[2][4] = {
+            { SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+              SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y },
+            { SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A,
+              SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X }
+        };
+        int layout, button;
+        for (layout = 0; layout < 2; layout++)
+            for (button = 0; button < 4; button++)
+                check("Printed controller face label",
+                    ermreader_physical_button_label(physical_faces[button], layout),
+                    printed[layout][button]);
+    }
+
+    /* Verify the complete logical-action -> physical-position -> printed-label
+     * path for every rotation in Xbox layout, not just each helper separately. */
+    {
+        static const int expected_labels[4][4] = {
+            { SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+              SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y },
+            { SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_Y,
+              SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_X },
+            { SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
+              SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A },
+            { SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_A,
+              SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_B }
+        };
+        int logical, physical;
+        for (rotation = 0; rotation < 4; rotation++)
+            for (logical = 0; logical < 4; logical++) {
+                physical = ermreader_physical_button_for_logical(
+                    physical_faces[logical], rotation, 1, 1);
+                check("Complete Help face-label mapping",
+                    ermreader_physical_button_label(physical, 1),
+                    expected_labels[rotation][logical]);
+            }
+    }
 
     for (rotation = 0; rotation < 4; rotation++) {
         for (i = 0; i < 4; i++) {
