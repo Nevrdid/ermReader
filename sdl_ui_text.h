@@ -5,6 +5,8 @@
 #include "document_backend.h"
 void SDLUI_QueueText(SDL_Surface *display, int x, int y, int max_width,
 	int line_height, int font_size, const char *text, Uint8 r, Uint8 g, Uint8 b);
+void SDLUI_DrawString(SDL_Surface *display, int gui_font_size,
+	int x, int y, const char *str, Uint32 color);
 void SDLUI_QueueTextWithBackground(SDL_Surface *display, int x, int y,
 	int max_width, int line_height, int font_size, const char *text,
 	Uint8 r, Uint8 g, Uint8 b, int pad_left, int pad_right,
