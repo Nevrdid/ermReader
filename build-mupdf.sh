@@ -125,7 +125,7 @@ case "$MUPDF_VER" in
   ;;
 esac
 MD_ALIAS_PATCH="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-markdown-alias.patch"
-MD_EXTENSIONS=$(sed -n '/^static const char \\*md_extensions\\[\\] =/,/^};/p' source/html/md.c)
+MD_EXTENSIONS=$(sed -n '/^static const char \*md_extensions\[\] =/,/^};/p' source/html/md.c)
 if printf '%s\n' "$MD_EXTENSIONS" | grep -q '"markdown"'; then
  echo "MuPDF .markdown extension alias already patched."
 elif printf '%s\n' "$MD_EXTENSIONS" | grep -q '"md"'; then
