@@ -403,6 +403,7 @@ static const char *HelpPhysicalFaceButton(ErmReader_RTD *rtd, int logical_button
 	int physical = ermreader_physical_button_for_logical(logical_button,
 		rtd->doc->rotation, rtd->xbox_layout, rtd->face_buttons_rotate);
 
+	physical = ermreader_physical_button_label(physical, rtd->xbox_layout);
 	switch (physical)
 	{
 		case SDL_CONTROLLER_BUTTON_A: return "A";
@@ -428,8 +429,26 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 		case 4:
 		{
 			char zoom_buttons[8];
-			snprintf(zoom_buttons, sizeof(zoom_buttons), "%s / %s", x, y);
+			/* Logical Y zooms out; logical X zooms in. */
+			snprintf(zoom_buttons, sizeof(zoom_buttons), "%s / %s", y, x);
 			snprintf(buffer, size, "%-14s Zoom out / zoom in", zoom_buttons);
+			return buffer;
+		}
+		case 5:
+		{
+			int left_delta = LogicalShoulderPageDelta(rtd, 1, 1);
+			int right_delta = LogicalShoulderPageDelta(rtd, 0, 1);
+			snprintf(buffer, size, "L1 / R1        %s / %s in reading order",
+				left_delta < 0 ? "Previous" : "Next",
+				right_delta < 0 ? "Previous" : "Next");
+			return buffer;
+		}
+		case 6:
+		{
+			int left_delta = LogicalShoulderPageDelta(rtd, 1, 10);
+			int right_delta = LogicalShoulderPageDelta(rtd, 0, 10);
+			snprintf(buffer, size, "L2 / R2        Jump %+d / %+d pages",
+				left_delta, right_delta);
 			return buffer;
 		}
 		case 9:
