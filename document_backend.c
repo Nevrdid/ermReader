@@ -434,7 +434,9 @@ static fz_context *ctx_acquire(void)
 {
 	if (!g_ctx)
 	{
-		fz_context *c = fz_new_context(NULL, NULL, g_store);
+		size_t ui_store = g_store / 8;
+		size_t document_store = g_store - ui_store;
+		fz_context *c = fz_new_context(NULL, NULL, document_store);
 		fz_context *ui;
 		if (!c) return NULL;
 		fz_try(c)
@@ -448,14 +450,9 @@ static fz_context *ctx_acquire(void)
 			fz_drop_context(c);
 			return NULL;
 		}
-		/* Treat -cache as the combined store budget. Reserve one eighth for
-		 * UI text and leave the remaining seven eighths for document work. */
-		{
-			size_t ui_store = g_store / 8;
-			if (ui_store < (1u << 20))
-				ui_store = 1u << 20;
-			ui = fz_new_context(NULL, NULL, ui_store);
-		}
+		/* Treat -cache as the combined store budget: one eighth for UI text,
+		 * and the remaining seven eighths for document work. */
+		ui = fz_new_context(NULL, NULL, ui_store);
 		if (!ui) {
 			fz_drop_context(c);
 			return NULL;
