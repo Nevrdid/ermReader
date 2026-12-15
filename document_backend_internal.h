@@ -30,6 +30,10 @@ struct db_doc {
 	int		reflow_bookmark_page;
 	int		reflow_chapter_pages;
 	int		reflow_bookmark_valid;
+	/* Avoid invalidating EPUB chapter caches when layout geometry changes but
+	 * the effective user stylesheet remains identical. */
+	char		*applied_style_css;
+	int		style_applied;
 };
 void db_set_error(db_doc *d, const char *message);
 fz_context *db_ui_context(void);
