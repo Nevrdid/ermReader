@@ -527,6 +527,9 @@ static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 	return delta;
 }
 
+static double LogicalPDFPageScaleForPage(ErmReader_RTD *rtd,
+    SDL_Surface *display, int page);
+
 static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
 {
     return LogicalPDFPageScaleForPage(rtd, display, rtd->doc->page_cur);
