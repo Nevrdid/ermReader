@@ -448,7 +448,9 @@ static fz_context *ctx_acquire(void)
 			fz_drop_context(c);
 			return NULL;
 		}
-		ui = fz_new_context(NULL, NULL, g_store);
+		/* UI text rendering is lightweight and should not reserve the document
+		 * context's full store budget. Keep its cache independent and bounded. */
+		ui = fz_new_context(NULL, NULL, 4u << 20);
 		if (!ui) {
 			fz_drop_context(c);
 			return NULL;
