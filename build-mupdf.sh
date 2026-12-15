@@ -124,6 +124,16 @@ case "$MUPDF_VER" in
   echo "Unsupported MuPDF version for ermReader." >&2; exit 1
   ;;
 esac
+MD_ALIAS_PATCH="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-markdown-alias.patch"
+MD_EXTENSIONS=$(sed -n '/^static const char \\*md_extensions\\[\\] =/,/^};/p' source/html/md.c)
+if printf '%s\n' "$MD_EXTENSIONS" | grep -q '"markdown"'; then
+ echo "MuPDF .markdown extension alias already patched."
+elif printf '%s\n' "$MD_EXTENSIONS" | grep -q '"md"'; then
+ patch --batch --forward -p1 < "$MD_ALIAS_PATCH"
+else
+ echo "Cannot safely apply the ermReader Markdown extension patch to this MuPDF source tree." >&2
+ exit 1
+fi
 MD_PATCH_FILE="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-markdown-resources.patch"
 MD_HANDLER=$(sed -n '/^fz_document_handler md_document_handler =/,/^};/p' source/html/md.c)
 if printf '%s\n' "$MD_HANDLER" | awk '/md_recognize_doc_content/ { if (getline && $1 == "1") found=1 } END { exit !found }'; then
