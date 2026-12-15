@@ -92,6 +92,32 @@ void SDLUI_QueueText(SDL_Surface *display, int x, int y, int max_width,
 	}
 }
 
+void SDLUI_DrawString(SDL_Surface *display, int gui_font_size,
+	int x, int y, const char *str, Uint32 color)
+{
+	SDL_Rect pixel_clip, css_clip;
+	Uint8 r, g, b;
+	int css_y, css_line_height, css_font_size;
+	int size = gui_font_size > 0 ? gui_font_size : 21;
+
+	if (!display || !str || !*str || x < 0 || x >= display->w)
+		return;
+	if (size < 14 || size > 30) size = 21;
+	SDL_GetRGB(color, display->format, &r, &g, &b);
+	SDL_GetClipRect(display, &pixel_clip);
+	/* Queued text uses CSS-space Y coordinates; scale the active SDL clip too. */
+	css_clip = pixel_clip;
+	css_clip.y = (pixel_clip.y * 3 + 2) / 4;
+	css_clip.h = (pixel_clip.h * 3 + 2) / 4;
+	SDL_SetClipRect(display, &css_clip);
+	css_y = (y * 3 + 2) / 4;
+	css_line_height = (((18 * size + 10) / 21) * 3 + 2) / 4;
+	css_font_size = (((14 * size + 10) / 21) * 3 + 2) / 4;
+	SDLUI_QueueText(display, x, css_y, display->w - x, css_line_height,
+		css_font_size, str, r, g, b);
+	SDL_SetClipRect(display, &pixel_clip);
+}
+
 void SDLUI_QueueTextWithBackground(SDL_Surface *display, int x, int y,
 	int max_width, int line_height, int font_size, const char *text,
 	Uint8 r, Uint8 g, Uint8 b, int pad_left, int pad_right,
