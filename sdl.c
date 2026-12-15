@@ -550,7 +550,8 @@ static double LogicalPDFPageScaleForPage(ErmReader_RTD *rtd,
     int lp, rp, lw, lh, rw, rh;
 
     if (rtd->side_by_side && doc->page_count > 0) {
-        if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
+        if (GetLogicalSpreadMetricsForPage(rtd, display, page,
+            &base_scale, &lp, &rp,
             &lw, &lh, &rw, &rh))
             return base_scale;
         ErmReader_PageSize(doc, page, &page_w, &page_h);
