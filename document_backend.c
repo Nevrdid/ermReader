@@ -629,6 +629,7 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 			fz_drop_document(ctx, d->doc);
 		free_page_metadata(&d->page_errors, &d->page_warning_reported,
 			&d->page_bounds, &d->page_bounds_valid);
+		free(d->applied_style_css);
 		free(d);
 		free(p);
 		ctx_release();
@@ -692,6 +693,7 @@ void db_close(db_doc *d)
 	fz_drop_document(d->ctx, d->doc);
 	free_page_metadata(&d->page_errors, &d->page_warning_reported,
 		&d->page_bounds, &d->page_bounds_valid);
+	free(d->applied_style_css);
 	free(d);
 	ctx_release();
 }
@@ -847,11 +849,21 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 				}
 			}
 		}
-		/* Style the existing reflowable document before laying it out.
-		 * MuPDF's EPUB style callback invalidates its parsed chapter cache when
-		 * this stylesheet changes. The bookmark was made before styling. */
+		/* MuPDF's EPUB style callback invalidates parsed chapter data. Only
+		 * apply the stylesheet when its effective contents actually change;
+		 * viewport, rotation, spread and font-size relayouts should reuse the
+		 * already parsed chapters. The bookmark was made before any style change. */
 		style_css = build_user_css();
-		fz_style_document(ctx, d->doc, 1, style_css);
+		if (!d->style_applied
+			|| (!!style_css != !!d->applied_style_css)
+			|| (style_css && strcmp(style_css, d->applied_style_css))) {
+			fz_style_document(ctx, d->doc, 1, style_css);
+			free(d->applied_style_css);
+			d->applied_style_css = style_css ? strdup(style_css) : NULL;
+			if (style_css && !d->applied_style_css)
+				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory caching EPUB stylesheet");
+			d->style_applied = 1;
+		}
 		fz_layout_document(ctx, d->doc, width, height, em);
 		new_count = fz_count_pages(ctx, d->doc);
 		if (new_count <= 0)
