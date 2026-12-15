@@ -107,13 +107,6 @@ static int	g_reader_rotation = 0;
 static bool	g_help_active = false;
 static int g_gui_font_size = 21;
 
-/* Shared interface scale: 21 px is the original baseline. */
-static int GuiScale(int value)
-{
-	int size = g_gui_font_size > 0 ? g_gui_font_size : 21;
-	return (value * size + 10) / 21;
-}
-
 static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 
@@ -271,29 +264,6 @@ static void Present(bool content_dirty, bool overlay_dirty)
 }
 
 /* Logical-PDF UI is kept on its own layer. Both layers receive the same final rotation. */
-
-void DrawString(SDL_Surface *display, int x, int y, const char *str, Uint32 color)
-{
-	SDL_Rect pixel_clip, css_clip;
-	Uint8 r, g, b;
-	int css_y, css_line_height, css_font_size;
-
-	if (!display || !str || !*str || x < 0 || x >= display->w)
-		return;
-	SDL_GetRGB(color, display->format, &r, &g, &b);
-	SDL_GetClipRect(display, &pixel_clip);
-	/* SDLUI_QueueText uses CSS-space Y coordinates; scale the active SDL clip too. */
-	css_clip = pixel_clip;
-	css_clip.y = (pixel_clip.y * 3 + 2) / 4;
-	css_clip.h = (pixel_clip.h * 3 + 2) / 4;
-	SDL_SetClipRect(display, &css_clip);
-	css_y = (y * 3 + 2) / 4;
-	css_line_height = (GuiScale(18) * 3 + 2) / 4;
-	css_font_size = (GuiScale(14) * 3 + 2) / 4;
-	SDLUI_QueueText(display, x, css_y, display->w - x, css_line_height,
-		css_font_size, str, r, g, b);
-	SDL_SetClipRect(display, &pixel_clip);
-}
 
 static void AdjustPanelWidth(ErmReader_RTD *rtd, bool help, int direction, unsigned short *flags)
 {
@@ -672,7 +642,7 @@ static int	Render( ErmReader_RTD *rtd, int *failed_page, bool render_content, bo
 				*failed_page = doc->page_cur;
 				SDL_FillRect(display, &failed,
 					SDL_MapRGB(display->format, 0x28, 0x18, 0x18));
-				DrawString(display, 8, 8, "Document layout failed",
+				SDLUI_DrawString(display, g_gui_font_size, 8, 8, "Document layout failed",
 					SDL_MapRGB(display->format, 0xFF, 0x80, 0x80));
 				g_rendered_content_this_frame = true;
 				fprintf(stderr, "ermReader: cannot build continuous document geometry\n");
