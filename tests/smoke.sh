@@ -254,6 +254,7 @@ check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 check_count "$MD" "Markdown"
 check_count "$MARKDOWN" "Markdown extension alias"
+reader_status 4 "standalone image document handler disabled" -page-count "$FIXTURES/sample.png"
 
 # Reader startup options are parsed before headless dispatch. Exercise every
 # option family here so CLI cleanup cannot silently change accepted syntax.
