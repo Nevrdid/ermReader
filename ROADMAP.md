@@ -76,11 +76,11 @@ This is the active workstream until the production-readiness pass is complete.
 
 ### Codebase cleanup and reliability
 
-- Review the existing C code for dead code, stale compatibility paths, duplicated logic, unclear ownership, inconsistent naming, and misleading comments; make small, behaviour-preserving changes and avoid broad refactors without a concrete benefit.
+- Continue the source-level audit for stale compatibility paths, duplicated logic, unclear ownership, inconsistent naming, and misleading comments. The first broad pass found no unreferenced static functions in the current C translation units; this is not a substitute for reviewing resource ownership or runtime paths.
 - Review allocations, copies, repeated work, rendering/navigation hot paths, and resource lifetimes for practical performance or memory improvements. Measure before changing behaviour or defaults.
-- Revisit module boundaries after the controller-input/navigation interfaces stabilise.
-- Consolidate controller help and derive help text from actual bindings where practical, so displayed controls cannot drift from runtime mappings.
-- Remove avoidable duplication and clarify responsibilities within `sdl.c`; consider separating input, TOC, text, and rendering code once interfaces are stable.
+- Keep module boundaries purposeful: `sdl_display.c` owns framebuffer/presentation helpers, `sdl_panels.c` owns panel presentation and panel navigation state, and `sdl_view.c` owns document geometry, scrolling, rendering, and its raster cache. `sdl.c` remains the session/controller coordinator. Avoid another extraction until a stable interface removes real coupling rather than merely moving code.
+- Controller help now derives face-button and shoulder descriptions from the active mappings and rotation policy; retain this single source of truth when changing controls.
+- Review the remaining controller/event state machine in `sdl.c` for duplicated policy and unclear state transitions. Extract it only with an explicit context/interface that keeps controller policy separate from document-view mechanics.
 
 ### Build, release, and dependency hygiene
 
