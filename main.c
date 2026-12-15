@@ -62,7 +62,7 @@ static const char *help_text =
 "\n"
 "Environment variables:\n"
 "    ERMREADER_DATA_DIR           application settings and reading-state directory\n"
-"    ERMREADER_USER_CSS           optional HTML/EPUB/TXT stylesheet (including @font-face rules)\n"
+"    ERMREADER_USER_CSS           optional HTML/EPUB/Markdown/TXT stylesheet (including @font-face rules)\n"
 "    ERMREADER_FONT_DIR           external font library (overridden by -font-dir)\n"
 "    SDL_RENDER_DRIVER            preferred SDL renderer backend (SDL default if unset)\n"
 "    SDL_RENDER_VSYNC             request VSync: 1 to enable, 0 to disable\n"
