@@ -23,6 +23,30 @@ mkdir -p "$NOTICE_DIR"
 cp "$REPO_ROOT/LICENSE" "$PACKAGE_DIR/LICENSE"
 cp "$REPO_ROOT/THIRD_PARTY.md" "$PACKAGE_DIR/THIRD_PARTY.md"
 
+# Find notices for code that is part of this build. The pinned MuPDF source
+# archive also contains optional components that ermReader explicitly leaves
+# disabled; their notices belong with the source archive, not this binary.
+find_mupdf_notice_files() {
+    find . \
+        \( -type d \( \
+            -path './thirdparty/curl' -o \
+            -path './thirdparty/extract' -o \
+            -path './thirdparty/freeglut' -o \
+            -path './thirdparty/leptonica' -o \
+            -path './thirdparty/mujs' -o \
+            -path './thirdparty/tesseract' -o \
+            -path './thirdparty/zint' -o \
+            -path './thirdparty/zxing-cpp' \
+        \) -prune \) -o \
+        \( -type f ! -path './thirdparty/tesseract.txt' \( \
+            -iname 'copying*' -o \
+            -iname 'license*' -o \
+            -iname 'licence*' -o \
+            -iname 'notice*' -o \
+            -iname 'copyright*' \
+        \) -print \)
+}
+
 copy_component_notices() {
     component=$1
     source_dir=$2
@@ -36,13 +60,17 @@ copy_component_notices() {
     mkdir -p "$destination"
 
     # Preserve the upstream directory structure and every conventional
-    # license/notice file, including notices nested in bundled subprojects.
-    count=$(find "$source_dir" -type f \( \
-        -iname 'copying*' -o \
-        -iname 'license*' -o \
-        -iname 'licence*' -o \
-        -iname 'notice*' -o \
-        -iname 'copyright*' \) -print | wc -l)
+    # license/notice file for the components included in the build.
+    if [ "$component" = "MuPDF" ]; then
+        count=$(cd "$source_dir" && find_mupdf_notice_files | wc -l)
+    else
+        count=$(find "$source_dir" -type f \( \
+            -iname 'copying*' -o \
+            -iname 'license*' -o \
+            -iname 'licence*' -o \
+            -iname 'notice*' -o \
+            -iname 'copyright*' \) -print | wc -l)
+    fi
 
     if [ "$count" -eq 0 ]; then
         echo "No license or notice files found for $component in $source_dir" >&2
@@ -51,20 +79,19 @@ copy_component_notices() {
 
     (
         cd "$source_dir"
-        find . -type f \( \
-            -iname 'copying*' -o \
-            -iname 'license*' -o \
-            -iname 'licence*' -o \
-            -iname 'notice*' -o \
-            -iname 'copyright*' \) \
-            -exec sh -c '
-                destination=$1
-                shift
-                for file do
-                    mkdir -p "$destination/$(dirname "$file")"
-                    cp "$file" "$destination/$file"
-                done
-            ' sh "$destination" {} +
+        if [ "$component" = "MuPDF" ]; then
+            find_mupdf_notice_files
+        else
+            find . -type f \( \
+                -iname 'copying*' -o \
+                -iname 'license*' -o \
+                -iname 'licence*' -o \
+                -iname 'notice*' -o \
+                -iname 'copyright*' \) -print
+        fi | while IFS= read -r file; do
+            mkdir -p "$destination/$(dirname "$file")"
+            cp "$file" "$destination/$file"
+        done
     )
 
     echo "$component: copied $count license/notice files"

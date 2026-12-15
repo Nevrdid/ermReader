@@ -71,6 +71,26 @@ In particular, `FZ_ENABLE_JS=0` disables the JavaScript feature and
 `FZ_ENABLE_ICC=0` disables ICC support; their presence in the source archive
 does not mean those features are enabled in ermReader.
 
+### Binary-package notice selection
+
+The binary-package notice collector preserves the upstream notice-file paths
+for the MuPDF components used by this build, but skips source subtrees for
+optional components that are explicitly not built:
+
+- `thirdparty/curl` and `thirdparty/freeglut`: `HAVE_CURL=no` and
+  `HAVE_GLUT=no`.
+- `thirdparty/extract`: `extract=no`.
+- `thirdparty/mujs`: `mujs=no`.
+- `thirdparty/tesseract` and `thirdparty/leptonica`: Tesseract is not enabled.
+- `thirdparty/zint` and `thirdparty/zxing-cpp`: `barcode=no`.
+- `thirdparty/tesseract.txt`: auxiliary notice for the disabled Tesseract
+  component.
+
+This filtering applies only to the generated binary package's notice bundle.
+The complete MuPDF source archive and its notices remain intact for source
+redistribution. Notices for enabled components, including the MuPDF core,
+retained bundled libraries, fonts, libarchive, and SDL2, are still packaged.
+
 ### Local MuPDF patch and source identity
 
 - Patches:
