@@ -41,13 +41,24 @@ That page notes specifically that jbig2dec and MuJS are included in
 `build-mupdf.sh` builds the `libs` target with the following relevant
 configuration:
 
-- Enables libarchive integration, SVG, CBZ, image, HTML, EPUB, Markdown, and
-  plain-text support. The HTML engine provides the reflowable path used by
-  EPUB, Markdown, and TXT. Markdown conversion uses MuPDF's bundled cmark-gfm
-  parser and its GFM table, strikethrough, autolink, and task-list extensions.
-- Disables XPS, FB2, MOBI, Office, JavaScript, ICC colour management, OCR
-  output, ODT output, and DOCX output. FB2, MOBI, and Office handlers are not
-  part of ermReader's supported format set.
+- Enables PDF, CBZ, HTML, EPUB, Markdown, TXT, and libarchive integration.
+  The HTML engine provides the reflowable path used by EPUB, Markdown, and TXT.
+  Markdown conversion uses MuPDF's bundled cmark-gfm parser and its GFM table,
+  strikethrough, autolink, and task-list extensions. SVG rendering remains
+  enabled for embedded SVG resources in HTML/EPUB content.
+- Disables XPS, the standalone raster-image document handler, FB2, MOBI,
+  Office, JavaScript, ICC colour management, OCR output, ODT output, and DOCX
+  output. Image decoding itself remains enabled for images embedded in PDFs,
+  HTML/EPUB documents, and CBZ/CBR archives. FB2, MOBI, Office, and standalone
+  image documents are not part of ermReader's supported format set.
+- Uses `mujs=no` and `extract=no` so MuPDF does not compile the unused MuJS
+  JavaScript engine or its third-party document-conversion helpers. Barcode
+  support is also explicitly disabled.
+- Restricts the drawing backend to its RGB plotter, matching ermReader's
+  three-channel RGB/BGR framebuffers. Grayscale, CMYK, and arbitrary
+  multi-component plotters are omitted, along with spot-colour/overprint
+  simulation. PDF colour spaces are still rendered into the reader's RGB/BGR
+  output; this build does not provide print-oriented overprint simulation.
 - Enables MuPDF's ToFu fallback-font sets for CJK, emoji, historic scripts,
   and symbols.
 - Uses the matching separately built libarchive library for ZIP/RAR/RAR5
