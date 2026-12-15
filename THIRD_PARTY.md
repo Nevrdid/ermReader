@@ -67,8 +67,8 @@ does not mean those features are enabled in ermReader.
   - [`patches/mupdf-1.28.7-markdown-alias.patch`](patches/mupdf-1.28.7-markdown-alias.patch)
   - [`patches/mupdf-1.28.7-markdown-resources.patch`](patches/mupdf-1.28.7-markdown-resources.patch)
 - The libarchive patch registers only ZIP, RAR, and RAR5 formats instead of
-  every format provided by libarchive. The Markdown patch adds the common
-  `.markdown` extension alias and requests the source directory so relative
+  every format provided by libarchive. The Markdown patches add the common
+  `.markdown` extension alias and request the source directory so relative
   image/resource paths can be resolved by the HTML layout engine.
 - The build is based on Artifex's source-only release archive, not a Git
   checkout, so there is no upstream Git commit SHA to record for this build.
