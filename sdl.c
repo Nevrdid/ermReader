@@ -418,12 +418,20 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 	const char *a = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_A);
 	const char *b = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_B);
 	const char *x = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_X);
+	const char *y = HelpPhysicalFaceButton(rtd, SDL_CONTROLLER_BUTTON_Y);
 
 	switch (line)
 	{
 		case 3:
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
 			return buffer;
+		case 4:
+		{
+			char zoom_buttons[8];
+			snprintf(zoom_buttons, sizeof(zoom_buttons), "%s / %s", x, y);
+			snprintf(buffer, size, "%-14s Zoom in / zoom out", zoom_buttons);
+			return buffer;
+		}
 		case 9:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
 			return buffer;
