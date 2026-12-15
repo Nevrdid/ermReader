@@ -120,6 +120,23 @@ static bool	g_rendered_content_this_frame = false;
 static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
 static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count);
 
+/* Shoulder navigation follows the D-pad's rotated direction:
+ * physical left becomes logical down at 90 degrees and logical up at
+ * 270 degrees. RTL/LTR affects only the unrotated/half-turned page order. */
+static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
+{
+	int rotation = rtd->doc->rotation & 3;
+	int delta = left ? -count : count;
+
+	/* Match physical D-pad left/right after the orientation transform. */
+	if (rotation == 1 || rotation == 2)
+		delta = -delta;
+	if ((rotation == 0 || rotation == 2) && rtd->right_to_left)
+		delta = -delta;
+	return delta;
+}
+
+
 static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
@@ -311,8 +328,6 @@ static void	ListNavStart( Uint8 button )
 	g_list_nav_next = SDL_GetTicks() + LIST_NAV_DELAY_MS;
 }
 
-static int SDLView_ZoomLogicalPDFPage(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
-static int SDLView_ZoomLogicalPDFSpread(ErmReader_RTD *rtd, SDL_Surface *display, double factor);
 static void ShowActionMessage(const char *message);
 
 static int ApplyHeldZoom(ErmReader_RTD *rtd, SDL_Surface *display, Uint8 button)
