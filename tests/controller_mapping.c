@@ -48,6 +48,12 @@ int main(void)
     };
     int rotation, i, layout, rotate, hotkey;
 
+    check("Xbox printed A label is east", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_B, 1), SDL_CONTROLLER_BUTTON_A);
+    check("Xbox printed B label is south", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_A, 1), SDL_CONTROLLER_BUTTON_B);
+    check("Xbox printed X label is north", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_Y, 1), SDL_CONTROLLER_BUTTON_X);
+    check("Xbox printed Y label is west", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_X, 1), SDL_CONTROLLER_BUTTON_Y);
+    check("Nintendo printed labels", ermreader_physical_button_label(SDL_CONTROLLER_BUTTON_A, 0), SDL_CONTROLLER_BUTTON_A);
+
     for (rotation = 0; rotation < 4; rotation++) {
         for (i = 0; i < 4; i++) {
             int expected = face[rotation][i];
