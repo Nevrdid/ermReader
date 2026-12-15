@@ -146,11 +146,12 @@ else
 fi
 # Keep the HTML engine enabled for EPUB, TXT, and Markdown; html=yes below
 # also selects MuPDF's bundled cmark-gfm parser sources.
-# ermReader renders to RGB/BGR framebuffers. Keep only the RGB plotter;
-# spot/overprint simulation and grayscale, CMYK, and N-component plotters are
-# not needed. Disable only the standalone image-document handler: image
-# decoding remains enabled for PDF, EPUB/HTML, and CBZ content.
-FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_PDF=1 -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_MD=1 -DFZ_ENABLE_TXT=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_FB2=0 -DFZ_ENABLE_MOBI=0 -DFZ_ENABLE_OFFICE=0 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0 -DFZ_ENABLE_SPOT_RENDERING=0 -DFZ_PLOTTERS_G=0 -DFZ_PLOTTERS_RGB=1 -DFZ_PLOTTERS_CMYK=0 -DFZ_PLOTTERS_N=0"
+# ermReader presents RGB/BGR pages. Keep the grayscale plotter for internal
+# masks and the RGB plotter for the framebuffer; CMYK and arbitrary N-component
+# output, plus print-oriented spot/overprint simulation, are not needed.
+# Disable only the standalone image-document handler: image decoding remains
+# enabled for PDF, EPUB/HTML, and CBZ content.
+FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_PDF=1 -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=0 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_MD=1 -DFZ_ENABLE_TXT=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_FB2=0 -DFZ_ENABLE_MOBI=0 -DFZ_ENABLE_OFFICE=0 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0 -DFZ_ENABLE_SPOT_RENDERING=0 -DFZ_PLOTTERS_G=1 -DFZ_PLOTTERS_RGB=1 -DFZ_PLOTTERS_CMYK=0 -DFZ_PLOTTERS_N=0"
 FONTS="-DTOFU -DTOFU_CJK -DTOFU_EMOJI -DTOFU_HISTORIC -DTOFU_SYMBOL"
 OPT="-O2 -ffunction-sections -fdata-sections $ARCHFLAGS"
 [ "$CLEAN" = 1 ] && rm -rf "$BUILD_OUT"
