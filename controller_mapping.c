@@ -110,3 +110,23 @@ int ermreader_physical_button_for_logical(int logical_button, int rotation,
     }
     return -1;
 }
+
+/* Convert an SDL face-button position to the label printed on the user's
+ * controller. SDL's GameController API uses the Xbox positional convention;
+ * Nintendo-layout devices therefore need the same face-pair swap used by
+ * the runtime input mapping when displaying their printed labels. */
+int ermreader_physical_button_label(int physical_button, int xbox_layout)
+{
+    if (!xbox_layout) {
+        if (physical_button == SDL_CONTROLLER_BUTTON_A) return SDL_CONTROLLER_BUTTON_A;
+        if (physical_button == SDL_CONTROLLER_BUTTON_B) return SDL_CONTROLLER_BUTTON_B;
+        if (physical_button == SDL_CONTROLLER_BUTTON_X) return SDL_CONTROLLER_BUTTON_X;
+        if (physical_button == SDL_CONTROLLER_BUTTON_Y) return SDL_CONTROLLER_BUTTON_Y;
+    } else {
+        if (physical_button == SDL_CONTROLLER_BUTTON_A) return SDL_CONTROLLER_BUTTON_B;
+        if (physical_button == SDL_CONTROLLER_BUTTON_B) return SDL_CONTROLLER_BUTTON_A;
+        if (physical_button == SDL_CONTROLLER_BUTTON_X) return SDL_CONTROLLER_BUTTON_Y;
+        if (physical_button == SDL_CONTROLLER_BUTTON_Y) return SDL_CONTROLLER_BUTTON_X;
+    }
+    return physical_button;
+}
