@@ -630,8 +630,6 @@ db_open_result db_open(const char *path, db_doc **out, char *message, size_t mes
 				fz_throw(ctx, FZ_ERROR_GENERIC, "out of memory tracking per-page metadata");
 			}
 		}
-		if (debug_timing)
-			timing_restore = db_monotonic_seconds();
 	}
 	fz_catch(ctx)
 	{
@@ -928,6 +926,8 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 				}
 			}
 		}
+		if (debug_timing)
+			timing_restore = db_monotonic_seconds();
 	}
 	fz_catch(ctx)
 	{
