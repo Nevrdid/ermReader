@@ -8,7 +8,7 @@
 #include "document_backend_internal.h"
 
 /* ---- Unicode UI text rendering ----
- * Use the same MuPDF HTML/CSS text pipeline as EPUB/TXT reflow. This keeps
+ * Use the same MuPDF HTML/CSS text pipeline as EPUB/Markdown/TXT reflow. This keeps
  * font selection, glyph fallback, HarfBuzz shaping and bidi handling in one
  * place instead of maintaining a second, ASCII-only UI font path. */
 typedef struct {
