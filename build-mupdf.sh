@@ -134,6 +134,8 @@ else
  echo "Cannot safely apply the ermReader Markdown resource patch to this MuPDF source tree." >&2
  exit 1
 fi
+# Keep the HTML engine enabled for EPUB, TXT, and Markdown; html=yes below
+# also selects MuPDF's bundled cmark-gfm parser sources.
 FEATURES="-DHAVE_LIBARCHIVE -DFZ_ENABLE_XPS=0 -DFZ_ENABLE_SVG=1 -DFZ_ENABLE_CBZ=1 -DFZ_ENABLE_IMG=1 -DFZ_ENABLE_HTML=1 -DFZ_ENABLE_MD=1 -DFZ_ENABLE_TXT=1 -DFZ_ENABLE_EPUB=1 -DFZ_ENABLE_FB2=0 -DFZ_ENABLE_MOBI=0 -DFZ_ENABLE_OFFICE=0 -DFZ_ENABLE_JS=0 -DFZ_ENABLE_ICC=0 -DFZ_ENABLE_OCR_OUTPUT=0 -DFZ_ENABLE_ODT_OUTPUT=0 -DFZ_ENABLE_DOCX_OUTPUT=0"
 FONTS="-DTOFU -DTOFU_CJK -DTOFU_EMOJI -DTOFU_HISTORIC -DTOFU_SYMBOL"
 OPT="-O2 -ffunction-sections -fdata-sections $ARCHFLAGS"
