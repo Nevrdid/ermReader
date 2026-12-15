@@ -429,7 +429,7 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 		{
 			char zoom_buttons[8];
 			snprintf(zoom_buttons, sizeof(zoom_buttons), "%s / %s", x, y);
-			snprintf(buffer, size, "%-14s Zoom in / zoom out", zoom_buttons);
+			snprintf(buffer, size, "%-14s Zoom out / zoom in", zoom_buttons);
 			return buffer;
 		}
 		case 9:
