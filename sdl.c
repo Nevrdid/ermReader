@@ -134,13 +134,13 @@ static const char	*g_help_lines[] = {
 	"Game controller controls",
 	"",
 	"D-pad          Scroll / navigate; hold to repeat",
-	"A              Cycle fit: width / height / page; select TOC entry",
-	"X / Y          Zoom in / zoom out",
-	"L1 / R1        Previous / next in reading order",
-	"L2 / R2        Jump -10 / +10 pages (optional)",
+	"", /* Generated from the active physical face-button mapping. */
+	"", /* Generated from the active physical face-button mapping. */
+	"", /* Generated from rotation and reading direction. */
+	"", /* Generated from rotation and reading direction. */
 	"Start          Open main menu",
 	"Select         Open table of contents",
-	"B              Exit reader / close menu or panel",
+	"", /* Generated from the active physical face-button mapping. */
 	"Guide          Exit / dismiss overlay (optional)",
 	"",
 	"Combo shortcuts (Hotkey: Select)",
@@ -149,8 +149,8 @@ static const char	*g_help_lines[] = {
 	"Hotkey+Down    Decrease reading font size",
 	"Hotkey+Left    Rotate page clockwise",
 	"Hotkey+Right   Rotate page counter-clockwise",
-	"Hotkey+B       Toggle night mode",
-	"Hotkey+X       Toggle cover-page offset",
+	"", /* Generated from the active physical face-button mapping. */
+	"", /* Generated from the active physical face-button mapping. */
 	"Hotkey+L1      Toggle single / dual-page mode",
 	"Hotkey+R1      Toggle right-to-left manga reading",
 	"",
