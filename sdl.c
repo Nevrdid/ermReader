@@ -174,7 +174,13 @@ static const char	*g_help_lines[] = {
 	"License: AGPL-3.0-only",
 };
 #define HELP_LINE_COUNT	((int)(sizeof( g_help_lines ) / sizeof( g_help_lines[0] )))
-#define HELP_SECTION_COUNT 5
+#define HELP_LINE_CYCLE_FIT 3
+#define HELP_LINE_ZOOM 4
+#define HELP_LINE_SHOULDER_NAVIGATION 5
+#define HELP_LINE_SHOULDER_JUMP 6
+#define HELP_LINE_EXIT 9
+#define HELP_LINE_HOTKEY_NIGHT_MODE 18
+#define HELP_LINE_HOTKEY_COVER_OFFSET 19
 #define HELP_LINE_HOTKEY_FONT_SIZE_INCREASE 14
 #define HELP_LINE_HOTKEY_FONT_SIZE_DECREASE 15
 static bool g_help_reflowable_document = false;
@@ -374,10 +380,10 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 
 	switch (line)
 	{
-		case 3:
+		case HELP_LINE_CYCLE_FIT:
 			snprintf(buffer, size, "%-14s Cycle fit: width / height / page; select TOC entry", a);
 			return buffer;
-		case 4:
+		case HELP_LINE_ZOOM:
 		{
 			char zoom_buttons[8];
 			/* Logical Y zooms out; logical X zooms in. */
@@ -385,7 +391,7 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 			snprintf(buffer, size, "%-14s Zoom out / zoom in", zoom_buttons);
 			return buffer;
 		}
-		case 5:
+		case HELP_LINE_SHOULDER_NAVIGATION:
 		{
 			int left_delta = LogicalShoulderPageDelta(rtd, 1, 1);
 			int right_delta = LogicalShoulderPageDelta(rtd, 0, 1);
@@ -394,7 +400,7 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 				right_delta < 0 ? "Previous" : "Next");
 			return buffer;
 		}
-		case 6:
+		case HELP_LINE_SHOULDER_JUMP:
 		{
 			int left_delta = LogicalShoulderPageDelta(rtd, 1, 10);
 			int right_delta = LogicalShoulderPageDelta(rtd, 0, 10);
@@ -402,13 +408,13 @@ static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size
 				left_delta, right_delta);
 			return buffer;
 		}
-		case 9:
+		case HELP_LINE_EXIT:
 			snprintf(buffer, size, "%-14s Exit reader / close menu or panel", b);
 			return buffer;
-		case 18:
+		case HELP_LINE_HOTKEY_NIGHT_MODE:
 			snprintf(buffer, size, "Hotkey+%-7s Toggle night mode", b);
 			return buffer;
-		case 19:
+		case HELP_LINE_HOTKEY_COVER_OFFSET:
 			snprintf(buffer, size, "Hotkey+%-7s Toggle cover-page offset", x);
 			return buffer;
 		default:
@@ -866,7 +872,7 @@ static RState OptionsInput(ErmReader_RTD *rtd, Uint8 button, unsigned short *fla
 			if (LayoutDocumentForViewport(rtd, display))
 				*flags |= FLAG_QUIT;
 			break;
-		case 3:
+		case HELP_LINE_CYCLE_FIT:
 			if (!rtd->side_by_side) break;
 			rtd->cover_page_offset = !rtd->cover_page_offset;
 			doc->xoffset = doc->yoffset = 0;
