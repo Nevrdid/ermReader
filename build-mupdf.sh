@@ -126,9 +126,9 @@ case "$MUPDF_VER" in
 esac
 MD_PATCH_FILE="$SCRIPT_DIR/patches/mupdf-$MUPDF_VER-markdown-resources.patch"
 MD_HANDLER=$(sed -n '/^fz_document_handler md_document_handler =/,/^};/p' source/html/md.c)
-if printf '%s\\n' "$MD_HANDLER" | awk '/md_recognize_doc_content/ { if (getline && $1 == "1") found=1 } END { exit !found }'; then
+if printf '%s\n' "$MD_HANDLER" | awk '/md_recognize_doc_content/ { if (getline && $1 == "1") found=1 } END { exit !found }'; then
  echo "MuPDF Markdown resource handling already patched."
-elif printf '%s\\n' "$MD_HANDLER" | grep -q 'md_recognize_doc_content'; then
+elif printf '%s\n' "$MD_HANDLER" | grep -q 'md_recognize_doc_content'; then
  patch --batch --forward -p1 < "$MD_PATCH_FILE"
 else
  echo "Cannot safely apply the ermReader Markdown resource patch to this MuPDF source tree." >&2
