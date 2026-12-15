@@ -142,8 +142,8 @@ int SDLView_LogicalSpreadPageTurn(ErmReader_RTD *rtd, SDL_Surface *display, int 
 
 /* Pan horizontally in logical page coordinates. Once the requested
  * edge is already reached, move to the adjacent page while retaining the
- * vertical position within the page. Rotation is handled by
- * MapControllerButton; RTL only changes which document page is adjacent. */
+ * vertical position within the page. The input button is already in logical
+ * reader coordinates; RTL only changes which document page is adjacent. */
 /* Shared horizontal viewport mechanics for single pages and spreads. */
 static int ViewGuiScale(ErmReader_RTD *rtd, int value)
 {
