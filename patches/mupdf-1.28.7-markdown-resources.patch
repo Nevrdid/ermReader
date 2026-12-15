@@ -1,0 +1,10 @@
+--- a/source/html/md.c
++++ b/source/html/md.c
+@@ -234,5 +234,6 @@ fz_document_handler md_document_handler =
+ 	md_open_document,
+ 	md_extensions,
+ 	md_mimetypes,
+-	md_recognize_doc_content
++	md_recognize_doc_content,
++	1
+ };

@@ -7,6 +7,7 @@ A code review or commit is not a build/device test. Record failures only while t
 ## Phase 1 — Build-system reliability
 
 - [ ] Build and run the ARMHF target.
+- [ ] Build the trimmed MuPDF configuration for AArch64 and ARMHF; verify PDFs using grayscale masks, transparency, and CMYK source content, plus EPUB/Markdown documents with embedded raster/SVG resources and CBZ/CBR pages. Confirm that print-oriented spot-colour/overprint simulation is intentionally absent.
 
 ## Phase 2 — State, persistence, and failure robustness
 
@@ -54,7 +55,7 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Repeat TOC navigation at all four rotations with `-face-button-rotation`; D-pad behaviour must be identical with the option enabled or disabled.
 - [ ] Verify opening the TOC does not resolve destinations eagerly; selecting an entry resolves only that entry and jumps correctly.
 - [ ] Verify Y in the TOC finds and selects the deepest section matching the current page, expands its ancestor path, and works after navigating to another page; repeat at all four rotations with face-button rotation both disabled and enabled.
-- [ ] Verify repeated Y presses reuse cached destinations, including entries whose destinations cannot be resolved; changing EPUB/TXT layout rebuilds the TOC and invalidates the old destination cache.
+- [ ] Verify repeated Y presses reuse cached destinations, including entries whose destinations cannot be resolved; changing EPUB/Markdown/TXT layout rebuilds the TOC and invalidates the old destination cache.
 - [ ] Test TOC open/close, selection, expand/collapse, and other state transitions across rotations.
 - [ ] Verify TOC and Help each show one controller-hint line at the bottom (including L1/R1 panel width controls), with no duplicate hints at the top; check that font size adapts smoothly to the actual hint length and available width, without clipping/overlap at minimum and maximum panel widths and all reader rotations.
 
@@ -68,9 +69,9 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Verify single-page horizontal D-pad input pans oversized pages first, then turns to the adjacent page on an outward press within the inner half of the visible page border at the reached edge; check both directions, LTR/RTL, all reader rotations, preservation of the vertical position (clamped for shorter pages), and entry from the opposite horizontal edge. In dual-page mode, verify panning across an oversized spread and turning to the adjacent spread only on an outward press within the inner half of the visible page border at the reached edge; verify spreads that fit the viewport turn immediately, incompatible fixed-layout pairs remain separate stops, cover offset and odd final pages work, vertical position is preserved/clamped, and entry is from the opposite horizontal edge. Confirm subtle outlines track visible page boundaries on all four sides while scrolling, including partial top/bottom edges and adjacent pages; confirm L1/R1 still enter at the top.
 - [ ] Verify L1/R1 navigation, TOC jumps, zoom, fit-mode changes, rotation, window resize, and reflowable font/layout changes keep the viewport anchored to a sensible page position.
 - [ ] Verify L1/R1 and L2/R2 enter at the requested top corner in LTR and RTL: next page top-left in LTR / top-right in RTL; previous page top-right in LTR / top-left in RTL. Repeat at all four reader rotations to confirm rotation-aware page progression is unchanged.
-- [ ] Verify EPUB/TXT continuous scrolling after initial viewport pagination, including dual-page mode.
+- [ ] Verify EPUB/Markdown/TXT continuous scrolling after initial viewport pagination, including dual-page mode.
 - [ ] Verify saved page/offset restoration after exit and relaunch in single-page and dual-page modes.
-- [ ] Verify EPUB/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
+- [ ] Verify EPUB/Markdown/TXT startup performs only the actual viewport layout (no provisional A4 pagination), while `-page-count` and `-export` still explicitly paginate and report/export the requested page correctly.
 - [ ] Check visual seams, page spacing, centering, clipping, page warnings, and render-error placeholders while a viewport intersects two or more pages.
 - [ ] Use a document with a broken or invalid middle page; verify continuous geometry still builds, the failed page shows its placeholder, and scrolling can continue to later pages.
 - [ ] Verify the strip cache reuses previously rendered rows during small forward and backward scrolls, renders only newly exposed strips, and correctly handles jumps larger than the cache window.
@@ -165,13 +166,14 @@ A code review or commit is not a build/device test. Record failures only while t
 - [ ] Check clipping and readability for long/mixed-script titles, narrow TOC panels, all reader rotations, and both light and night presentation; confirm text remains inside its intended UI regions.
 - [ ] Measure TOC/help redraw cost on the Cortex-A53 device with a large outline; verify text is batched per surface rather than opening a separate HTML document for each label.
 
-## EPUB / reflowable documents
+## EPUB / Markdown / reflowable documents
 
-- [ ] Build the EPUB branch natively and on the target toolchains; confirm the HTML/EPUB handlers and Charis SIL font are present.
+- [ ] Build natively and on the target toolchains; confirm the HTML, EPUB, Markdown, and TXT handlers and Charis SIL font are present.
+- [ ] Open `.md` and `.markdown` files containing headings, emphasis, code, lists, GFM tables/task lists, links, raw HTML, and relative images; verify reflow, image loading, font controls, scrolling, page counting, and PNG export.
 - [ ] On a large EPUB, save a position near the beginning, middle, and end; reopen at the same viewport and verify the restored location is accurate after the first viewport layout.
 - [ ] Repeat saved-position restoration with dual-page mode enabled; verify the restored position is not displaced by the temporary A4 pagination.
 - [ ] Open an EPUB with a table of contents, then rotate the reader and toggle dual-page mode; verify selecting TOC entries navigates to the current reflowed page numbers and the TOC remains open/closed as it was.
-- [ ] On EPUB and TXT, toggle single-page / dual-page mode repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
+- [ ] On EPUB, Markdown, and TXT, toggle single-page / dual-page mode repeatedly while staying on the same content; verify layout changes preserve the original reading anchor without cumulative page drift, then navigate to another page and repeat to confirm the anchor updates only after user navigation.
 - [ ] Verify TOC rebuilding after re-layout does not crash when the EPUB has no outline or an empty outline.
 - [ ] Time initial opening/layout of a large EPUB on the Cortex-A53 device; record document size, chapter/page count if known, viewport dimensions, and elapsed time. Compare the initial A4 pagination plus viewport layout cost.
 - [ ] Verify page-count reports the documented initial 595x842-point EPUB pagination count and that the in-reader count may differ with viewport size, rotation, or dual-page mode.

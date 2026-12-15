@@ -1,0 +1,8 @@
+--- a/source/html/md.c
++++ b/source/html/md.c
+@@ -170,4 +170,5 @@
+ {
+ 	"md",
++	"markdown",
+ 	NULL
+ };

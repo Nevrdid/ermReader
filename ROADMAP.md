@@ -89,10 +89,10 @@ This is the active workstream until the production-readiness pass is complete.
 
 ## Global review follow-ups
 
-### Fonts and EPUB/reflowable documents
+### Fonts and EPUB/Markdown/reflowable documents
 
 - Verify that a selected external font family actually loads in a real EPUB through the generated `@font-face` rules using `file://` URLs. If MuPDF's HTML resource resolver does not support those absolute file URLs, integrate the catalogue through `fz_install_load_system_font_funcs` instead. Confirm CJK and Arabic glyph coverage on target builds.
 - Defer reflowable-document layout until the actual reader viewport is known; avoid the provisional A4 layout and its full-book page count at open. Keep exact page counting available to explicit CLI requests such as `-page-count`. (The duplicate provisional layout is removed; the reader's viewport layout still currently counts the full document.)
-- Preserve selected and expanded TOC entries across EPUB/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
+- Preserve selected and expanded TOC entries across EPUB/Markdown/TXT reflow and layout changes where practical. The current implementation rebuilds the TOC and invalidates destination caches after reflow; destinations remain lazy and are resolved only when an entry is selected or Y is invoked.
 - Improve reflowable-position restoration beyond proportional page-count mapping: persist a chapter/section identity and the fractional position within that chapter where the format exposes a stable location.
-- Verify that MuPDF 1.28.7, with the current build flags, registers a plain-text handler and can open representative UTF-8 `.txt` files.
+- Verify that MuPDF 1.28.7, with the current build flags, registers the Markdown (`.md` / `.markdown`) and plain-text handlers and can open representative UTF-8 documents.

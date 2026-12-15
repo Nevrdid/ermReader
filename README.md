@@ -1,13 +1,13 @@
 # ermReader
 
-A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, TXT, CBZ, and CBR rendering and **SDL2** for display and game-controller input through SDL's GameController API.
+A lightweight, controller-driven document reader based on the Green reader, using **MuPDF** for PDF, EPUB, Markdown, TXT, CBZ, and CBR rendering and **SDL2** for display and game-controller input through SDL's GameController API.
 
 This is a single-document reader for Linux devices. The build supports AArch64, 32-bit ARM hard-float, and native host targets.
 
 ## Features
 
-- Opens one document per invocation (PDF, EPUB, TXT, CBZ, or CBR).
-- MuPDF-backed PDF, EPUB, TXT, CBZ, and CBR rendering.
+- Opens one document per invocation (PDF, EPUB, Markdown (`.md` / `.markdown`), TXT, CBZ, or CBR).
+- MuPDF-backed PDF, EPUB, Markdown, TXT, CBZ, and CBR rendering.
 - SDL2 display and controller input.
 - Document table of contents (when present in the document).
 - Controller-oriented navigation, zoom, rotation, dual-page view, and night mode.
@@ -23,8 +23,8 @@ This is a single-document reader for Linux devices. The build supports AArch64, 
 | D-pad | Scroll / navigate the table of contents |
 | A | Cycle fit mode (width / height / page); select TOC entry |
 | Y (TOC) | Find the section matching the current page |
-| Select + Up | Increase reading font size (EPUB/TXT) |
-| Select + Down | Decrease reading font size (EPUB/TXT) |
+| Select + Up | Increase reading font size (EPUB/Markdown/TXT) |
+| Select + Down | Decrease reading font size (EPUB/Markdown/TXT) |
 | Select + Left | Rotate clockwise |
 | Select + Right | Rotate counter-clockwise |
 | X / Y | Zoom in / zoom out |
@@ -113,17 +113,17 @@ ermReader is a focused adaptation of Florian Tobias Schandinat's [Green](https:/
 ### What this means in practice
 
 - MuPDF replaces libpoppler as the PDF parsing and rendering engine.
-- The reader is deliberately single-document: launch `ermReader` again for another document rather than switching between several open documents. PDF, EPUB, TXT, CBZ, and CBR documents are supported. EPUB and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All five formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
+- The reader is deliberately single-document: launch `ermReader` again for another document rather than switching between several open documents. PDF, EPUB, Markdown (`.md` and `.markdown`), TXT, CBZ, and CBR documents are supported. EPUB, Markdown, and TXT files use MuPDF's reflowable HTML layout; CBZ and CBR archives expose their images as ordinary fixed-layout pages. CBR uses MuPDF's comic-book handler with libarchive as its RAR archive reader. All six formats use the reader's existing page navigation, rotation, night mode, and dual-page presentation.
 - Input is handled through SDL2's GameController API. ermReader currently uses a controller-first interface; keyboard navigation is not implemented.
 - The document outline is exposed as an on-screen, navigable table of contents when the document provides one.
-- The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous side-by-side spread for scrolling and zooming; zoom is anchored at the current viewport centre. The spread remains horizontal from the user's viewing orientation at all reader rotations. Select+L1 toggles between single-page and dual-page layouts. Select+B remains the night-mode shortcut. Select+Up/Down changes reading font size for EPUB and TXT; reading font family is changed in Start → Options. Per-document position and view settings are restored on a later launch.
+- The view can be rotated, shown in dual-page mode, and switched to night mode. In dual-page mode, both pages form one continuous side-by-side spread for scrolling and zooming; zoom is anchored at the current viewport centre. The spread remains horizontal from the user's viewing orientation at all reader rotations. Select+L1 toggles between single-page and dual-page layouts. Select+B remains the night-mode shortcut. Select+Up/Down changes reading font size for EPUB, Markdown, and TXT; reading font family is changed in Start → Options. Per-document position and view settings are restored on a later launch.
 - Green's multi-document switching, interactive text-search workflow, direct page-entry workflow and legacy configuration/scheme system are not implemented in ermReader. Window size, fullscreen mode and MuPDF cache size can be set with command-line options.
 
 The original Green-derived files retain Florian Tobias Schandinat's copyright and GPL-3.0 notices. MuPDF is integrated as the rendering backend; see the licensing notes below and the `LICENSE` file for the terms applying to the combined application.
 
 ## Build
 
-The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML (including its TXT handler), and EPUB support. Plain-text files are converted by MuPDF into reflowable HTML and use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into ermReader, so CBR support adds no separate runtime library dependency. MuPDF's HTML layout defaults are Charis SIL for `serif`, Helvetica for `sans-serif`, and Courier for `monospace`. Charis SIL is the bundled SIL International typeface; Helvetica and Courier are Base-14 compatibility names backed by the corresponding URW Nimbus Sans and Nimbus Mono PS faces. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select a built-in alias (`serif`, `sans-serif`, `monospace`), its family name (`Charis SIL`, `Helvetica`, `Courier`), a discovered external family name, or a TTF/OTF file path. External families are discovered from font metadata in the font library. The selected family is applied to EPUB and TXT text while MuPDF retains its glyph fallback handling.
+The build scripts support `ARCH=aarch64`, `ARCH=armhf`, and `ARCH=native`. The bundled MuPDF build enables CBZ, CBR, HTML, EPUB, Markdown, and TXT support. Markdown files use MuPDF's cmark-gfm-backed Markdown-to-HTML handler; plain-text files are converted by MuPDF into reflowable HTML. Both use the same pagination and font layout as EPUB. CBZ uses MuPDF's built-in comic-book handler; CBR uses the same handler with libarchive. Libarchive is built as a static library for the selected target and linked into ermReader, so CBR support adds no separate runtime library dependency. MuPDF's HTML layout defaults are Charis SIL for `serif`, Helvetica for `sans-serif`, and Courier for `monospace`. Charis SIL is the bundled SIL International typeface; Helvetica and Courier are Base-14 compatibility names backed by the corresponding URW Nimbus Sans and Nimbus Mono PS faces. EPUB-embedded fonts remain available when no reading-font override is selected. Use `-font=<name>` to select a built-in alias (`serif`, `sans-serif`, `monospace`), its family name (`Charis SIL`, `Helvetica`, `Courier`), a discovered external family name, or a TTF/OTF file path. External families are discovered from font metadata in the font library. The selected family is applied to EPUB, Markdown, and TXT text while MuPDF retains its glyph fallback handling.
 
 List all available built-in and discovered fonts with `ermReader -list-fonts`. For example:
 
@@ -134,7 +134,7 @@ List all available built-in and discovered fonts with `ermReader -list-fonts`. F
 ./ermReader -font=/mnt/SDCARD/Fonts/AtkinsonHyperlegible-Regular.ttf /path/to/book.epub
 ```
 
-`ERMREADER_USER_CSS` remains available for additional HTML/EPUB styling and custom `@font-face` rules. It is loaded when the MuPDF context is initialized and refreshed when the selected reading font changes; the combined stylesheet is applied to the active reflowable document during layout.
+`ERMREADER_USER_CSS` remains available for additional HTML/EPUB/Markdown/TXT styling and custom `@font-face` rules. It is loaded when the MuPDF context is initialized and refreshed when the selected reading font changes; the combined stylesheet is applied to the active reflowable document during layout.
 
 Install the matching compiler and, for cross-builds, a target sysroot containing the platform development files required by SDL2. AArch64/ARMHF builds require libdrm, libgbm, EGL and GLES2 headers and libraries for KMSDRM/OpenGL ES 2. If `SYSROOT` is not supplied, the build scripts ask the selected compiler for its sysroot with `-print-sysroot`; a compiler with no separate sysroot is supported.
 
@@ -160,7 +160,7 @@ Install the matching compiler and, for cross-builds, a target sysroot containing
    ARCH=aarch64 ./build-mupdf.sh
    ```
 
-   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.28.7 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained. MuPDF 1.28.7 is required for per-document EPUB stylesheet changes, which let live font-family changes invalidate EPUB chapter caches without reopening the document. The build script pins this version.
+   For 32-bit hard-float ARM, use `ARCH=armhf` with a suitable hard-float compiler prefix, such as `arm-linux-gnueabihf-`. The script selects an ARMHF compiler prefix by default for this target. For a native build, run `ARCH=native ./build-mupdf.sh`; it uses the host compiler without a sysroot. Build libarchive first for the same architecture: `build-mupdf.sh` enables MuPDF's `archive=yes` integration and explicitly supplies the matching target headers and static library. The MuPDF 1.28.7 integration is patched to register only ZIP, RAR, and RAR5 archive formats instead of every format supported by libarchive; its generic decompression-filter support is retained. Two local Markdown patches add the `.markdown` extension alias and enable relative-resource resolution. MuPDF 1.28.7 is required for per-document stylesheet changes, which let live font-family changes invalidate reflowable-document chapter caches without reopening the document. The build script pins this version.
 
    By default, the installed headers and libraries are kept separately in `mupdf/aarch64/`, `mupdf/armhf/`, and `mupdf/native/`. Building one architecture therefore won't overwrite another architecture's installed MuPDF files. Set `MUPDF_PREFIX` to override the MuPDF install location. `PREFIX` is reserved for the application install target in the Makefile.
 
@@ -196,7 +196,7 @@ After building the native executable and its dependencies, run the generated-fix
 make ARCH=native MUPDF=mupdf/native LIBARCHIVE=libarchive/native SDL2_CONFIG="$PWD/sdl2/native/bin/sdl2-config" smoke
 ```
 
-The script uses Python 3 to generate temporary PDF, CBZ, EPUB, TXT, and corrupt-document fixtures, then exercises headless page counting and PNG export without requiring a display. It checks documented exit codes, bounded export dimensions, and cleanup of failed-export temporary files. It removes its temporary fixtures and output on exit.
+The script uses Python 3 to generate temporary PDF, CBZ, EPUB, Markdown, TXT, and corrupt-document fixtures, then exercises headless page counting and PNG export without requiring a display. It checks documented exit codes, bounded export dimensions, and cleanup of failed-export temporary files. It removes its temporary fixtures and output on exit.
 
 If `qpdf` or `mutool` is installed, the suite also generates a password-protected PDF and verifies the password-required exit code. Without either utility that one check is reported as skipped. The unreadable-file permission check runs directly for a non-root user. When run as root, it uses `setpriv` to drop privileges; if that is unavailable, the check is reported as skipped.
 
@@ -204,7 +204,7 @@ The build embeds `git describe --tags --always --dirty` in the executable. When 
 
 ## Command-line options
 
-Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are supported. Options may be placed before or after the path:
+Exactly one document path is required. PDF, EPUB, Markdown (`.md` / `.markdown`), TXT, CBZ, and CBR files are supported. Options may be placed before or after the path:
 
 | Option | Description |
 | --- | --- |
@@ -215,7 +215,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | `-fullscreen` | Start fullscreen |
 | `-no-fullscreen` | Start windowed |
 | `-cache=<MB>` | MuPDF store size in MiB (1–1024; default: `32`) |
-| `-font=<name\|file>` | Reading font: built-in alias (`serif`, `sans-serif`, `monospace`), built-in family name (`Charis SIL`, `Helvetica`, `Courier`), discovered external family name, or TTF/OTF file path; applies to EPUB and TXT |
+| `-font=<name\|file>` | Reading font: built-in alias (`serif`, `sans-serif`, `monospace`), built-in family name (`Charis SIL`, `Helvetica`, `Courier`), discovered external family name, or TTF/OTF file path; applies to EPUB, Markdown, and TXT |
 | `-font-dir=<directory>` | Recursively scan this directory for external TTF/OTF fonts (overrides `ERMREADER_FONT_DIR`) |
 | `-list-fonts` | List built-in fonts and discovered external families; does not require a document |
 | `-export=<file.png>` | Render one page to a PNG and exit. Needs no display; reading state and settings are untouched |
@@ -225,7 +225,7 @@ Exactly one document path is required. PDF, EPUB, TXT, CBZ, and CBR files are su
 | `-help` / `-h` | Show command-line help |
 | `-version` / `-v` | Show version and license |
 
-For EPUB, `-page-count` reports the count from MuPDF's initial 595×842-point layout. The in-reader count can differ because reflowable pagination depends on the viewport, reader rotation, and dual-page layout.
+For reflowable EPUB, Markdown, and TXT documents, `-page-count` reports the count from MuPDF's initial 595×842-point layout. The in-reader count can differ because reflowable pagination depends on the viewport, reader rotation, and dual-page layout.
 
 For example: `ermReader -fullscreen -fit=page -cache=64 manual.pdf`.
 
@@ -268,7 +268,7 @@ All dependency build scripts verify pinned SHA-256 checksums before extracting t
 
 ## Saved settings and document state
 
-Global preferences (fit mode, night mode, right-to-left reading, dual-page mode, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. Fit mode is shared across documents and is saved when changed in the reader; an explicit `-fit=` option overrides it for that launch. The in-reader Options panel (Start → Options) exposes these reader settings, reading font family for EPUB/TXT, and page fit; page rotation is assigned to Select+Left/Right; use Up/Down to select a setting, Left/Right or A to change it, and B/Start to return to the main menu. Cover-page offset is available only while dual-page mode is enabled. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings and Hotkey+D-pad shortcuts: ordinary D-pad directions always follow reader orientation, while Hotkey+D-pad follows the face-button mapping; L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading position, zoom, and rotation state is stored in `<datadir>/documents/`.
+Global preferences (fit mode, night mode, right-to-left reading, dual-page mode, cover-page offset, controller face-button layout, optional face-button rotation, and TOC/Help panel widths) are stored in `<datadir>/settings`. Fit mode is shared across documents and is saved when changed in the reader; an explicit `-fit=` option overrides it for that launch. The in-reader Options panel (Start → Options) exposes these reader settings, reading font family for EPUB/Markdown/TXT, and page fit; page rotation is assigned to Select+Left/Right; use Up/Down to select a setting, Left/Right or A to change it, and B/Start to return to the main menu. Cover-page offset is available only while dual-page mode is enabled. TOC and Help panel widths default to 60% and change in 10-percentage-point steps, bounded to 20–100%. In the TOC, L1 narrows and R1 widens the panel; in Help, L1 widens and R1 narrows it. Each panel width is saved immediately and independently. Face-button rotation defaults to off. `-face-button-rotation` (or `-face-button-rotation=true`) enables it; `-face-button-rotation=false` disables it. A bare `-face-button-rotation` means `true`. This setting affects ABXY bindings and Hotkey+D-pad shortcuts: ordinary D-pad directions always follow reader orientation, while Hotkey+D-pad follows the face-button mapping; L1/R1 reverse at 180° and 270° (also reversed for RTL). A supplied value overrides the saved preference for that launch, and the effective value is saved on exit. Per-document reading position, zoom, and rotation state is stored in `<datadir>/documents/`.
 
 Set `ERMREADER_FONT_DIR` to choose an external font library without a command-line option. `-font-dir=<directory>` takes precedence over that environment variable.
 

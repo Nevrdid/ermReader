@@ -41,10 +41,24 @@ That page notes specifically that jbig2dec and MuJS are included in
 `build-mupdf.sh` builds the `libs` target with the following relevant
 configuration:
 
-- Enables libarchive integration, SVG, CBZ, image, HTML, and EPUB support.
-  HTML support also provides the reflowable path used for plain-text files.
-- Disables XPS, JavaScript, ICC colour management, OCR output, ODT output,
-  and DOCX output.
+- Enables PDF, CBZ, HTML, EPUB, Markdown, TXT, and libarchive integration.
+  The HTML engine provides the reflowable path used by EPUB, Markdown, and TXT.
+  Markdown conversion uses MuPDF's bundled cmark-gfm parser and its GFM table,
+  strikethrough, autolink, and task-list extensions. SVG rendering remains
+  enabled for embedded SVG resources in HTML/EPUB content.
+- Disables XPS, the standalone raster-image document handler, FB2, MOBI,
+  Office, JavaScript, ICC colour management, OCR output, ODT output, and DOCX
+  output. Image decoding itself remains enabled for images embedded in PDFs,
+  HTML/EPUB documents, and CBZ/CBR archives. FB2, MOBI, Office, and standalone
+  image documents are not part of ermReader's supported format set.
+- Uses `mujs=no` and `extract=no` so MuPDF does not compile the unused MuJS
+  JavaScript engine or its third-party document-conversion helpers. Barcode
+  support is also explicitly disabled.
+- Keeps the grayscale plotter for internal masks and the RGB plotter for
+  ermReader's three-channel RGB/BGR framebuffers. CMYK and arbitrary
+  multi-component plotters are omitted, along with spot-colour/overprint
+  simulation. PDF colour spaces are still rendered into the reader's RGB/BGR
+  output; this build does not provide print-oriented overprint simulation.
 - Enables MuPDF's ToFu fallback-font sets for CJK, emoji, historic scripts,
   and symbols.
 - Uses the matching separately built libarchive library for ZIP/RAR/RAR5
@@ -59,9 +73,14 @@ does not mean those features are enabled in ermReader.
 
 ### Local MuPDF patch and source identity
 
-- Patch: [`patches/mupdf-1.28.7-libarchive-formats.patch`](patches/mupdf-1.28.7-libarchive-formats.patch)
-- The patch changes MuPDF's libarchive integration to register only ZIP, RAR,
-  and RAR5 formats. This avoids enabling every format provided by libarchive.
+- Patches:
+  - [`patches/mupdf-1.28.7-libarchive-formats.patch`](patches/mupdf-1.28.7-libarchive-formats.patch)
+  - [`patches/mupdf-1.28.7-markdown-alias.patch`](patches/mupdf-1.28.7-markdown-alias.patch)
+  - [`patches/mupdf-1.28.7-markdown-resources.patch`](patches/mupdf-1.28.7-markdown-resources.patch)
+- The libarchive patch registers only ZIP, RAR, and RAR5 formats instead of
+  every format provided by libarchive. The Markdown patches add the common
+  `.markdown` extension alias and request the source directory so relative
+  image/resource paths can be resolved by the HTML layout engine.
 - The build is based on Artifex's source-only release archive, not a Git
   checkout, so there is no upstream Git commit SHA to record for this build.
   The archive filename and SHA-256 above identify the exact upstream source

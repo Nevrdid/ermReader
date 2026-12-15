@@ -132,6 +132,16 @@ with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
 with open(os.path.join(root, "sample.txt"), "w", encoding="utf-8") as stream:
     stream.write("ermReader smoke test\n\nA small UTF-8 text fixture.\n")
 
+# Markdown uses MuPDF's HTML reflow engine and cmark-gfm extensions.
+# Include a relative image to exercise the handler's document-directory access.
+with open(os.path.join(root, "sample.png"), "wb") as stream:
+    stream.write(png)
+
+markdown = "# ermReader Markdown smoke test\n\nThis **Markdown** fixture checks _emphasis_, ~~strikethrough~~, and [links](https://example.com).\n\n- First list item\n- Second list item\n\n| Feature | Supported |\n| --- | --- |\n| GFM table | yes |\n| Task list | yes |\n\n- [x] Checked task\n- [ ] Unchecked task\n\n![Local image](sample.png)\n"
+for extension in ("md", "markdown"):
+    with open(os.path.join(root, "sample." + extension), "w", encoding="utf-8") as stream:
+        stream.write(markdown)
+
 with open(os.path.join(root, "corrupt.pdf"), "wb") as stream:
     stream.write(b"This is deliberately not a PDF document.\n")
 PY
@@ -216,6 +226,8 @@ PDF="$FIXTURES/sample.pdf"
 CBZ="$FIXTURES/sample.cbz"
 EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
+MD="$FIXTURES/sample.md"
+MARKDOWN="$FIXTURES/sample.markdown"
 
 reader_status 0 "version command" -version
 
@@ -240,6 +252,9 @@ check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
+check_count "$MD" "Markdown"
+check_count "$MARKDOWN" "Markdown extension alias"
+reader_status 4 "standalone image document handler disabled" -page-count "$FIXTURES/sample.png"
 
 # Reader startup options are parsed before headless dispatch. Exercise every
 # option family here so CLI cleanup cannot silently change accepted syntax.
@@ -286,7 +301,7 @@ reader_status 1 "malformed decimal scroll step" -step=0.2x -page-count "$PDF"
 reader_status 1 "non-finite scroll step" -step=nan -page-count "$PDF"
 reader_status 1 "zero zoom-step denominator" -zoomstep=1/0 -page-count "$PDF"
 
-for item in "PDF:$PDF" "CBZ:$CBZ" "EPUB:$EPUB" "TXT:$TXT"; do
+for item in "PDF:$PDF" "CBZ:$CBZ" "EPUB:$EPUB" "Markdown:$MD" "Markdown-alias:$MARKDOWN" "TXT:$TXT"; do
     label=${item%%:*}
     file=${item#*:}
     png_out="$OUTPUT/$(printf '%s' "$label" | tr 'A-Z' 'a-z').png"
