@@ -28,10 +28,8 @@ static fz_context *g_ui_ctx;
  * with build-mupdf.sh. Do not guard these declarations with FZ_ENABLE_*:
  * MuPDF's feature defines are build flags and are not exported to this TU. */
 extern fz_document_handler pdf_document_handler;
-extern fz_document_handler svg_document_handler;
 extern fz_document_handler cbz_document_handler;
 extern fz_document_handler html_document_handler;
-extern fz_document_handler xhtml_document_handler;
 extern fz_document_handler md_document_handler;
 extern fz_document_handler txt_document_handler;
 extern fz_document_handler epub_document_handler;
@@ -39,10 +37,8 @@ extern fz_document_handler epub_document_handler;
 static void register_ermreader_document_handlers(fz_context *ctx)
 {
 	fz_register_document_handler(ctx, &pdf_document_handler);
-	fz_register_document_handler(ctx, &svg_document_handler);
 	fz_register_document_handler(ctx, &cbz_document_handler);
 	fz_register_document_handler(ctx, &html_document_handler);
-	fz_register_document_handler(ctx, &xhtml_document_handler);
 	fz_register_document_handler(ctx, &md_document_handler);
 	fz_register_document_handler(ctx, &txt_document_handler);
 	fz_register_document_handler(ctx, &epub_document_handler);
