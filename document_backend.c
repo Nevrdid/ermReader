@@ -940,7 +940,7 @@ int db_layout(db_doc *d, int *page, float width, float height, float em)
 			"ermReader layout timing: ok=%d old_page=%d new_pages=%d "
 			"viewport=%.0fx%.0f em=%.2f bookmark=%.2fms css=%.2fms "
 			"style=%.2fms layout=%.2fms count=%.2fms metadata=%.2fms "
-			"restore=%.2fms total=%.2fms\\n",
+			"restore=%.2fms total=%.2fms\n",
 			ok, old_page, new_count, width, height, em,
 			timing_bookmark ? (timing_bookmark - timing_start) * 1000.0 : -1.0,
 			timing_css && timing_bookmark ? (timing_css - timing_bookmark) * 1000.0 : -1.0,
