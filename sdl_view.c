@@ -90,22 +90,6 @@ static int LogicalSpreadOrderReversed(ErmReader_RTD *rtd)
     return rtd->right_to_left;
 }
 
-/* Shoulder navigation follows the D-pad's rotated direction:
- * physical left becomes logical down at 90 degrees and logical up at
- * 270 degrees. RTL/LTR affects only the unrotated/half-turned page order. */
-static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
-{
-	int rotation = rtd->doc->rotation & 3;
-	int delta = left ? -count : count;
-
-	/* Match physical D-pad left/right after the orientation transform. */
-	if (rotation == 1 || rotation == 2)
-		delta = -delta;
-	if ((rotation == 0 || rotation == 2) && rtd->right_to_left)
-		delta = -delta;
-	return delta;
-}
-
 static double LogicalPDFPageScaleForPage(ErmReader_RTD *rtd,
     SDL_Surface *display, int page);
 
