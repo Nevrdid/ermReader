@@ -148,6 +148,7 @@ static bool	g_has_presented_frame = false;
 static bool	g_rendered_content_this_frame = false;
 
 static const char *HelpLineText(ErmReader_RTD *rtd, int line, char *buffer, size_t size);
+static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count);
 
 static const char	*g_help_lines[] = {
 	"Game controller controls",
