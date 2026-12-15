@@ -41,10 +41,14 @@ That page notes specifically that jbig2dec and MuJS are included in
 `build-mupdf.sh` builds the `libs` target with the following relevant
 configuration:
 
-- Enables libarchive integration, SVG, CBZ, image, HTML, and EPUB support.
-  HTML support also provides the reflowable path used for plain-text files.
-- Disables XPS, JavaScript, ICC colour management, OCR output, ODT output,
-  and DOCX output.
+- Enables libarchive integration, SVG, CBZ, image, HTML, EPUB, Markdown, and
+  plain-text support. The HTML engine provides the reflowable path used by
+  EPUB, Markdown, and TXT. Markdown conversion uses MuPDF's bundled cmark-gfm
+  parser and its GFM table, strikethrough, autolink, and task-list extensions.
+- Explicitly disables FB2, MOBI, and Office document handlers; they are not
+  part of ermReader's supported format set.
+- Disables XPS, FB2, MOBI, Office, JavaScript, ICC colour management, OCR
+  output, ODT output, and DOCX output.
 - Enables MuPDF's ToFu fallback-font sets for CJK, emoji, historic scripts,
   and symbols.
 - Uses the matching separately built libarchive library for ZIP/RAR/RAR5
