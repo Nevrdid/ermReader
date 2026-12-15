@@ -45,10 +45,9 @@ configuration:
   plain-text support. The HTML engine provides the reflowable path used by
   EPUB, Markdown, and TXT. Markdown conversion uses MuPDF's bundled cmark-gfm
   parser and its GFM table, strikethrough, autolink, and task-list extensions.
-- Explicitly disables FB2, MOBI, and Office document handlers; they are not
-  part of ermReader's supported format set.
 - Disables XPS, FB2, MOBI, Office, JavaScript, ICC colour management, OCR
-  output, ODT output, and DOCX output.
+  output, ODT output, and DOCX output. FB2, MOBI, and Office handlers are not
+  part of ermReader's supported format set.
 - Enables MuPDF's ToFu fallback-font sets for CJK, emoji, historic scripts,
   and symbols.
 - Uses the matching separately built libarchive library for ZIP/RAR/RAR5
