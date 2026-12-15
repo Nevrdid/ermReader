@@ -527,6 +527,11 @@ static int LogicalShoulderPageDelta(ErmReader_RTD *rtd, int left, int count)
 	return delta;
 }
 
+static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
+{
+    return LogicalPDFPageScaleForPage(rtd, display, rtd->doc->page_cur);
+}
+
 static int GetLogicalSpreadMetricsForPage(ErmReader_RTD *rtd,
     SDL_Surface *display, int page, double *scale, int *lp, int *rp,
     int *lw, int *lh, int *rw, int *rh);
@@ -537,7 +542,8 @@ static int GetLogicalSpreadMetrics(ErmReader_RTD *rtd, SDL_Surface *display,
 
 /* A page without a compatible fixed neighbour occupies one virtual spread
  * slot. Fit it as though an equal-sized partner occupied the other slot. */
-static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
+static double LogicalPDFPageScaleForPage(ErmReader_RTD *rtd,
+    SDL_Surface *display, int page)
 {
     ErmReader_Document *doc = rtd->doc;
     double page_w, page_h, fit_w, fit_h, base_scale;
@@ -547,7 +553,7 @@ static double LogicalPDFPageScale(ErmReader_RTD *rtd, SDL_Surface *display)
         if (GetLogicalSpreadMetrics(rtd, display, &base_scale, &lp, &rp,
             &lw, &lh, &rw, &rh))
             return base_scale;
-        ErmReader_PageSize(doc, doc->page_cur, &page_w, &page_h);
+        ErmReader_PageSize(doc, page, &page_w, &page_h);
         if (!isfinite(page_w) || !isfinite(page_h) || page_w <= 0 || page_h <= 0)
             return ErmReader_FitLogical(doc, display->w, display->h) * doc->finescale;
         fit_w = page_w * 2.0;
@@ -1102,7 +1108,7 @@ static int GetContinuousGroup(ErmReader_RTD *rtd, SDL_Surface *display,
 	else
 	{
 		int w, h;
-		*scale = LogicalPDFPageScale(rtd, display);
+		*scale = LogicalPDFPageScaleForPage(rtd, display, page);
 		if (db_device_size(doc->doc, page, (float)*scale, &w, &h))
 		{
 			/* Keep a failed page in the document flow. Its normal render path
