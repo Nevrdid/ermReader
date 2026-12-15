@@ -7,6 +7,7 @@ A code review or commit is not a build/device test. Record failures only while t
 ## Phase 1 — Build-system reliability
 
 - [ ] Build and run the ARMHF target.
+- [ ] Build the trimmed MuPDF configuration for AArch64 and ARMHF; verify PDFs using grayscale masks, transparency, and CMYK source content, plus EPUB/Markdown documents with embedded raster/SVG resources and CBZ/CBR pages. Confirm that print-oriented spot-colour/overprint simulation is intentionally absent.
 
 ## Phase 2 — State, persistence, and failure robustness
 
