@@ -1,12 +1,6 @@
 --- a/source/html/md.c
 +++ b/source/html/md.c
-@@ -169,5 +169,6 @@ static const char *md_extensions[] =
- {
- 	"md",
-+	"markdown",
- 	NULL
- };
-@@ -231,8 +232,9 @@ fz_document_handler md_document_handler =
+@@ -234,5 +234,6 @@ fz_document_handler md_document_handler =
  	md_open_document,
  	md_extensions,
  	md_mimetypes,
