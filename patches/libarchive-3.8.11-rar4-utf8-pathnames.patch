@@ -1,8 +1,9 @@
 diff --git a/libarchive/archive_read_support_format_rar.c b/libarchive/archive_read_support_format_rar.c
 --- a/libarchive/archive_read_support_format_rar.c
 +++ b/libarchive/archive_read_support_format_rar.c
-@@
- static int
+@@ -1362,3 +1362,68 @@
+-static int
++static int
 +rar_utf16be_to_utf8(const unsigned char *src, size_t src_len, char **result)
 +{
 +  size_t i, out_len = 0, capacity;
@@ -44,7 +45,6 @@ diff --git a/libarchive/archive_read_support_format_rar.c b/libarchive/archive_r
 +      return (-1);
 +    }
 +
-+    /* RAR paths use backslashes as separators; normalize them to '/'. */
 +    if (cp == '\\')
 +      cp = '/';
 +
@@ -78,12 +78,12 @@ diff --git a/libarchive/archive_read_support_format_rar.c b/libarchive/archive_r
 +static int
  read_header(struct archive_read *a, struct archive_entry *entry,
              char head_type)
-@@
+@@ -1380,3 +1445,4 @@
    int ret = (ARCHIVE_OK), ret2;
    char *newptr;
    size_t newsize;
 +  int filename_is_utf16be = 0;
-@@
+@@ -1641,19 +1707,12 @@
 -      /* Decoded unicode form is UTF-16BE, so we have to update a string
 -       * conversion object for it. */
 -      if (rar->sconv_utf16be == NULL) {
@@ -108,7 +108,7 @@ diff --git a/libarchive/archive_read_support_format_rar.c b/libarchive/archive_r
 +       */
 +      filename_is_utf16be = 1;
        p += offset;
-@@
+@@ -1837,7 +1896,34 @@
 -  if (archive_entry_copy_pathname_l(entry, filename, filename_size, fn_sconv))
 +  if (filename_is_utf16be)
 +  {
