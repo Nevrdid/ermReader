@@ -124,7 +124,7 @@ def write_rar4(path):
         len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
         0, 20, 0x30, len(name), 0x20
     ) + name
-    file_header = rar4_header(0x74, 0x8200, file_body)
+    file_header = rar4_header(0x74, 0x8220, file_body)
     end = rar4_header(0x7B, 0, b"")
     with open(path, "wb") as stream:
         stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
@@ -142,7 +142,7 @@ def write_rar4_utf8(path):
         len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
         0, 20, 0x30, len(name), 0x20
     ) + name
-    file_header = rar4_header(0x74, 0x8200, file_body)
+    file_header = rar4_header(0x74, 0x8220, file_body)
     end = rar4_header(0x7B, 0, b"")
     with open(path, "wb") as stream:
         stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
