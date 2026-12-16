@@ -82,7 +82,7 @@ clean:
 	rm -f ermReader $(OBJS) $(DEPFILES)
 
 smoke: ermReader
-	sh tests/smoke.sh ./ermReader
+	CC="$(CC)" LIBARCHIVE="$(LIBARCHIVE)" sh tests/smoke.sh ./ermReader
 	CC="$(CC)" sh tests/font_catalog.sh
 	CC="$(CC)" SDL2_CFLAGS="$(SDL2_CFLAGS)" sh tests/controller_mapping.sh
 
