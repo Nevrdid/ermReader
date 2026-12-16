@@ -111,13 +111,19 @@ def rar4_header(kind, flags, body):
 def rar4_unicode_name(name):
     units = name.encode("utf-16-be")
     count = len(units) // 2
-    # Mode 2 copies each UTF-16 code unit from two little-endian bytes.
-    flag_bytes = bytearray((count * 2 + 7) // 8)
-    for index in range(count):
-        bit = index * 2
-        flag_bytes[bit // 8] |= 2 << (6 - (bit % 8))
-    encoded_units = b"".join(units[i:i + 2][::-1] for i in range(0, len(units), 2))
-    return b"legacy.jpg" + bytes(2) + bytes(flag_bytes) + encoded_units
+    # RAR4 stores one flag byte followed by the encoded data for up to
+    # four UTF-16 code units; mode 2 copies each unit from little-endian bytes.
+    encoded = bytearray(b"legacy.jpg" + bytes(2))
+    for base in range(0, count, 4):
+        group_count = min(4, count - base)
+        flags = 0
+        for index in range(group_count):
+            flags |= 2 << (6 - index * 2)
+        encoded.append(flags)
+        for index in range(base, base + group_count):
+            unit = units[index * 2:index * 2 + 2]
+            encoded.extend(unit[::-1])
+    return bytes(encoded)
 
 def write_rar4(path):
     main = rar4_header(0x73, 0, bytes(6))
