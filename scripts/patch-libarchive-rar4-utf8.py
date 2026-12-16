@@ -17,7 +17,7 @@ if "#include <stdint.h>" not in text:
 
 unused_member = "  struct archive_string_conv *sconv_utf16be;\n"
 text = text.replace(unused_member, "", 1)
-text = text.replace("  struct archive_string_conv *sconv_utf8;\\n", "", 1)
+text = text.replace("  struct archive_string_conv *sconv_utf8;\n", "", 1)
 
 helper = r'''static int
 rar_utf16be_to_utf8(const unsigned char *src, size_t src_len, char **result)
@@ -105,7 +105,17 @@ decl = "  char *newptr;\n  size_t newsize;\n"
 if "int filename_is_utf16be = 0;" not in text:
     if text.count(decl) != 1:
         raise SystemExit("unsupported libarchive RAR4 source: local declaration marker mismatch")
-    text = text.replace(decl, decl + "  int filename_is_utf16be = 0;\n", 1)
+    text = text.replace(
+        decl,
+        decl + "  int filename_is_utf16be = 0;\n  int filename_is_utf8 = 0;\n",
+        1,
+    )
+elif "int filename_is_utf8 = 0;" not in text:
+    text = text.replace(
+        "  int filename_is_utf16be = 0;\n",
+        "  int filename_is_utf16be = 0;\n  int filename_is_utf8 = 0;\n",
+        1,
+    )
 
 old_unicode = '''      /* Decoded unicode form is UTF-16BE, so we have to update a string
        * conversion object for it. */
