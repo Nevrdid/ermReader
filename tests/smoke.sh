@@ -98,6 +98,40 @@ png = (b"\x89PNG\r\n\x1a\n"
 with zipfile.ZipFile(os.path.join(root, "sample.cbz"), "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("001.png", png)
 
+# Minimal RAR4 archive with a Unicode filename. The filename's legacy
+# component is ASCII; the RAR4 Unicode flag stream stores UTF-16 code units.
+def rar4_header(kind, flags, body):
+    size = 7 + len(body)
+    header = bytes([kind]) + struct.pack("<HH", flags, size) + body
+    return struct.pack("<H", zlib.crc32(header) & 0xFFFF) + header
+
+def rar4_unicode_name(name):
+    units = name.encode("utf-16-be")
+    count = len(units) // 2
+    # Mode 2 copies each UTF-16 code unit from two little-endian bytes.
+    flag_bytes = bytearray((count * 2 + 7) // 8)
+    for index in range(count):
+        bit = index * 2
+        flag_bytes[bit // 8] |= 2 << (6 - (bit % 8))
+    encoded_units = b"".join(units[i:i + 2][::-1] for i in range(0, len(units), 2))
+    return b"legacy.jpg" + bytes(2) + bytes(flag_bytes) + encoded_units
+
+def write_rar4(path):
+    main = rar4_header(0x73, 0, bytes(6))
+    name = rar4_unicode_name("Café-𐐷.jpg")
+    file_body = struct.pack(
+        "<IIBIIBBHI",
+        len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
+        0, 20, 0x30, len(name), 0x20
+    ) + name
+    file_header = rar4_header(0x74, 0x0200, file_body)
+    end = rar4_header(0x7B, 0, b"")
+    with open(path, "wb") as stream:
+        stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+        stream.write(main + file_header + png + end)
+
+write_rar4(os.path.join(root, "sample-rar4-unicode.cbr"))
+
 # EPUB requires the mimetype entry to be first and uncompressed.
 with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
     z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
@@ -224,6 +258,7 @@ PYPNG
 
 PDF="$FIXTURES/sample.pdf"
 CBZ="$FIXTURES/sample.cbz"
+RAR4="$FIXTURES/sample-rar4-unicode.cbr"
 EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
 MD="$FIXTURES/sample.md"
@@ -250,6 +285,7 @@ echo "PASS: malformed font name produces valid UTF-8"
 
 check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
+LC_ALL=C check_count "$RAR4" "RAR4 Unicode pathname under C locale"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 check_count "$MD" "Markdown"
