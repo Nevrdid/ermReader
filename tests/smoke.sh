@@ -307,8 +307,23 @@ echo "PASS: malformed font name produces valid UTF-8"
 
 check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
-LC_ALL=C check_count "$RAR4" "RAR4 UTF-16BE pathname under C locale"
-LC_ALL=C check_count "$RAR4_UTF8" "RAR4 UTF-8 pathname under C locale"
+# MuPDF's archive opener intentionally has its own format support and does not
+# accept this minimal RAR fixture. Exercise the patched libarchive reader
+# directly so the test isolates RAR4 pathname conversion.
+RAR4_SMOKE="$TMP_ROOT/rar4-pathname-smoke"
+LIBARCHIVE_DIR=${LIBARCHIVE:-libarchive/native}
+CC=${CC:-cc}
+"$CC" -I"$LIBARCHIVE_DIR/include" -L"$LIBARCHIVE_DIR/lib" \\
+    tests/rar4-pathname-smoke.c -Wl,-Bstatic -larchive -Wl,-Bdynamic -lm \\
+    -o "$RAR4_SMOKE" || fail "could not build RAR4 pathname smoke test"
+LC_ALL=C "$RAR4_SMOKE" "$RAR4" "Café-𐐷.jpg" \\
+    || fail "RAR4 UTF-16BE pathname conversion failed under C locale"
+PASS=$((PASS + 1))
+echo "PASS: RAR4 UTF-16BE pathname under C locale"
+LC_ALL=C "$RAR4_SMOKE" "$RAR4_UTF8" "Café-UTF8.jpg" \\
+    || fail "RAR4 UTF-8 pathname conversion failed under C locale"
+PASS=$((PASS + 1))
+echo "PASS: RAR4 UTF-8 pathname under C locale"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 check_count "$MD" "Markdown"
