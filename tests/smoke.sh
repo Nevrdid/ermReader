@@ -132,6 +132,24 @@ def write_rar4(path):
 
 write_rar4(os.path.join(root, "sample-rar4-unicode.cbr"))
 
+# RAR4 also permits UTF-8 filenames directly when the Unicode flag is set
+# but the legacy filename field contains no embedded NUL marker.
+def write_rar4_utf8(path):
+    main = rar4_header(0x73, 0, bytes(6))
+    name = "Café-UTF8.jpg".encode("utf-8")
+    file_body = struct.pack(
+        "<IIBIIBBHI",
+        len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
+        0, 20, 0x30, len(name), 0x20
+    ) + name
+    file_header = rar4_header(0x74, 0x0200, file_body)
+    end = rar4_header(0x7B, 0, b"")
+    with open(path, "wb") as stream:
+        stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+        stream.write(main + file_header + png + end)
+
+write_rar4_utf8(os.path.join(root, "sample-rar4-utf8.cbr"))
+
 # EPUB requires the mimetype entry to be first and uncompressed.
 with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
     z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
@@ -259,6 +277,7 @@ PYPNG
 PDF="$FIXTURES/sample.pdf"
 CBZ="$FIXTURES/sample.cbz"
 RAR4="$FIXTURES/sample-rar4-unicode.cbr"
+RAR4_UTF8="$FIXTURES/sample-rar4-utf8.cbr"
 EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
 MD="$FIXTURES/sample.md"
@@ -285,7 +304,8 @@ echo "PASS: malformed font name produces valid UTF-8"
 
 check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
-LC_ALL=C check_count "$RAR4" "RAR4 Unicode pathname under C locale"
+LC_ALL=C check_count "$RAR4" "RAR4 UTF-16BE pathname under C locale"
+LC_ALL=C check_count "$RAR4_UTF8" "RAR4 UTF-8 pathname under C locale"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 check_count "$MD" "Markdown"
