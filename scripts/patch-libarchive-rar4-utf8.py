@@ -157,7 +157,7 @@ new_path = '''  if (filename_is_utf16be)
     }
     ret2 = archive_entry_update_pathname_utf8(entry, utf8_filename);
     free(utf8_filename);
-    if (ret2 != ARCHIVE_OK)
+    if (ret2 == 0)
     {
       archive_set_error(&a->archive, ARCHIVE_ERRNO_FILE_FORMAT,
                         "Can't set UTF-8 pathname from RAR file");
