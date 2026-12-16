@@ -98,6 +98,67 @@ png = (b"\x89PNG\r\n\x1a\n"
 with zipfile.ZipFile(os.path.join(root, "sample.cbz"), "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("001.png", png)
 
+# Minimal RAR4 archive with a Unicode filename. The filename's legacy
+# component is ASCII; the RAR4 Unicode flag stream stores UTF-16 code units.
+# 0x20 selects the 128 KiB dictionary; 0x0200 enables Unicode names and
+# 0x8000 marks the file header as a long block.
+RAR4_FILE_FLAGS = 0x8220
+def rar4_header(kind, flags, body):
+    size = 7 + len(body)
+    header = bytes([kind]) + struct.pack("<HH", flags, size) + body
+    return struct.pack("<H", zlib.crc32(header) & 0xFFFF) + header
+
+def rar4_unicode_name(name):
+    units = name.encode("utf-16-be")
+    count = len(units) // 2
+    # RAR4 stores one flag byte followed by the encoded data for up to
+    # four UTF-16 code units; mode 2 copies each unit from little-endian bytes.
+    encoded = bytearray(b"legacy.jpg" + bytes(2))
+    for base in range(0, count, 4):
+        group_count = min(4, count - base)
+        flags = 0
+        for index in range(group_count):
+            flags |= 2 << (6 - index * 2)
+        encoded.append(flags)
+        for index in range(base, base + group_count):
+            unit = units[index * 2:index * 2 + 2]
+            encoded.extend(unit[::-1])
+    return bytes(encoded)
+
+def write_rar4(path):
+    main = rar4_header(0x73, 0, bytes(6))
+    name = rar4_unicode_name("Café-𐐷.jpg")
+    file_body = struct.pack(
+        "<IIBIIBBHI",
+        len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
+        0, 20, 0x30, len(name), 0x20
+    ) + name
+    file_header = rar4_header(0x74, RAR4_FILE_FLAGS, file_body)
+    end = rar4_header(0x7B, 0, b"")
+    with open(path, "wb") as stream:
+        stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+        stream.write(main + file_header + png + end)
+
+write_rar4(os.path.join(root, "sample-rar4-unicode.cbr"))
+
+# RAR4 also permits UTF-8 filenames directly when the Unicode flag is set
+# but the legacy filename field contains no embedded NUL marker.
+def write_rar4_utf8(path):
+    main = rar4_header(0x73, 0, bytes(6))
+    name = "Café-UTF8.jpg".encode("utf-8")
+    file_body = struct.pack(
+        "<IIBIIBBHI",
+        len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
+        0, 20, 0x30, len(name), 0x20
+    ) + name
+    file_header = rar4_header(0x74, RAR4_FILE_FLAGS, file_body)
+    end = rar4_header(0x7B, 0, b"")
+    with open(path, "wb") as stream:
+        stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
+        stream.write(main + file_header + png + end)
+
+write_rar4_utf8(os.path.join(root, "sample-rar4-utf8.cbr"))
+
 # EPUB requires the mimetype entry to be first and uncompressed.
 with zipfile.ZipFile(os.path.join(root, "sample.epub"), "w") as z:
     z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
@@ -224,6 +285,8 @@ PYPNG
 
 PDF="$FIXTURES/sample.pdf"
 CBZ="$FIXTURES/sample.cbz"
+RAR4="$FIXTURES/sample-rar4-unicode.cbr"
+RAR4_UTF8="$FIXTURES/sample-rar4-utf8.cbr"
 EPUB="$FIXTURES/sample.epub"
 TXT="$FIXTURES/sample.txt"
 MD="$FIXTURES/sample.md"
@@ -250,6 +313,23 @@ echo "PASS: malformed font name produces valid UTF-8"
 
 check_count "$PDF" "PDF" 2
 check_count "$CBZ" "CBZ"
+# MuPDF's archive opener intentionally has its own format support and does not
+# accept this minimal RAR fixture. Exercise the patched libarchive reader
+# directly so the test isolates RAR4 pathname conversion.
+RAR4_SMOKE="$TMP_ROOT/rar4-pathname-smoke"
+LIBARCHIVE_DIR=${LIBARCHIVE:-libarchive/native}
+CC=${CC:-cc}
+"$CC" -I"$LIBARCHIVE_DIR/include" -L"$LIBARCHIVE_DIR/lib" \
+    tests/rar4-pathname-smoke.c -Wl,-Bstatic -larchive -Wl,-Bdynamic -lm \
+    -o "$RAR4_SMOKE" || fail "could not build RAR4 pathname smoke test"
+LC_ALL=C "$RAR4_SMOKE" "$RAR4" "Café-𐐷.jpg" \
+    || fail "RAR4 UTF-16BE pathname conversion failed under C locale"
+PASS=$((PASS + 1))
+echo "PASS: RAR4 UTF-16BE pathname under C locale"
+LC_ALL=C "$RAR4_SMOKE" "$RAR4_UTF8" "Café-UTF8.jpg" \
+    || fail "RAR4 UTF-8 pathname conversion failed under C locale"
+PASS=$((PASS + 1))
+echo "PASS: RAR4 UTF-8 pathname under C locale"
 check_count "$EPUB" "EPUB"
 check_count "$TXT" "TXT"
 check_count "$MD" "Markdown"

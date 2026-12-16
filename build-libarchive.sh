@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build a static libarchive for AArch64, ARMHF, or the native host.
 set -eu
+PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 LIBARCHIVE_VER=${LIBARCHIVE_VER:-3.8.11}
 ARCH=${ARCH:-aarch64}
 case "$ARCH" in
@@ -107,6 +108,7 @@ if [ ! -d "libarchive-$LIBARCHIVE_VER" ]; then
  tar xf "$ARCHIVE"
 fi
 SOURCE_DIR="$WORK/libarchive-$LIBARCHIVE_VER"
+python3 "$PROJECT_DIR/scripts/patch-libarchive-rar4-utf8.py" "$SOURCE_DIR"
 BUILD_DIR="$WORK/build-$ARCH"
 [ "$CLEAN" = 1 ] && rm -rf "$BUILD_DIR"
 set -- \
