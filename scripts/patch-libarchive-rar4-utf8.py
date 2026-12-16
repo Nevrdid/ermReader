@@ -199,7 +199,7 @@ new_path = '''  if (filename_is_utf16be)
 '''
 if old_path in text:
     text = text.replace(old_path, new_path, 1)
-elif "rar_utf16be_to_utf8(" not in text[text.find("archive_entry_update_pathname_utf8")-500:]:
+elif "archive_entry_set_pathname_utf8(entry, utf8_filename);" not in text:
     raise SystemExit("unsupported libarchive RAR4 source: pathname assignment marker mismatch")
 
 source.write_text(text, encoding="utf-8")
