@@ -100,6 +100,9 @@ with zipfile.ZipFile(os.path.join(root, "sample.cbz"), "w", zipfile.ZIP_DEFLATED
 
 # Minimal RAR4 archive with a Unicode filename. The filename's legacy
 # component is ASCII; the RAR4 Unicode flag stream stores UTF-16 code units.
+# 0x20 selects the 128 KiB dictionary; 0x0200 enables Unicode names and
+# 0x8000 marks the file header as a long block.
+RAR4_FILE_FLAGS = 0x8220
 def rar4_header(kind, flags, body):
     size = 7 + len(body)
     header = bytes([kind]) + struct.pack("<HH", flags, size) + body
@@ -124,7 +127,7 @@ def write_rar4(path):
         len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
         0, 20, 0x30, len(name), 0x20
     ) + name
-    file_header = rar4_header(0x74, 0x8220, file_body)
+    file_header = rar4_header(0x74, RAR4_FILE_FLAGS, file_body)
     end = rar4_header(0x7B, 0, b"")
     with open(path, "wb") as stream:
         stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
@@ -142,7 +145,7 @@ def write_rar4_utf8(path):
         len(png), len(png), 2, zlib.crc32(png) & 0xFFFFFFFF,
         0, 20, 0x30, len(name), 0x20
     ) + name
-    file_header = rar4_header(0x74, 0x8220, file_body)
+    file_header = rar4_header(0x74, RAR4_FILE_FLAGS, file_body)
     end = rar4_header(0x7B, 0, b"")
     with open(path, "wb") as stream:
         stream.write(bytes([0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]))
