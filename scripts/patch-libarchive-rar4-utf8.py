@@ -155,7 +155,7 @@ new_path = '''  if (filename_is_utf16be)
                         "Invalid UTF-16BE pathname in RAR file");
       return (ARCHIVE_WARN);
     }
-    archive_entry_copy_pathname_utf8(entry, utf8_filename);
+    archive_entry_set_pathname_utf8(entry, utf8_filename);
     free(utf8_filename);
   }
   else if (archive_entry_copy_pathname_l(entry, filename, filename_size, fn_sconv))
