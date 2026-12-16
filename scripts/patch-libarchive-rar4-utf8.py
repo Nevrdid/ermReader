@@ -9,6 +9,15 @@ if len(sys.argv) != 2:
 source = Path(sys.argv[1]) / "libarchive" / "archive_read_support_format_rar.c"
 text = source.read_text(encoding="utf-8")
 
+include_marker = "#include <limits.h>\\n"
+if "#include <stdint.h>" not in text:
+    if include_marker not in text:
+        raise SystemExit("unsupported libarchive RAR4 source: include marker not found")
+    text = text.replace(include_marker, include_marker + "#include <stdint.h>\\n", 1)
+
+unused_member = "  struct archive_string_conv *sconv_utf16be;\\n"
+text = text.replace(unused_member, "", 1)
+
 helper = r'''static int
 rar_utf16be_to_utf8(const unsigned char *src, size_t src_len, char **result)
 {
