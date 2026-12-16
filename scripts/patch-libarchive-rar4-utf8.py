@@ -17,6 +17,7 @@ if "#include <stdint.h>" not in text:
 
 unused_member = "  struct archive_string_conv *sconv_utf16be;\n"
 text = text.replace(unused_member, "", 1)
+text = text.replace("  struct archive_string_conv *sconv_utf8;\\n", "", 1)
 
 helper = r'''static int
 rar_utf16be_to_utf8(const unsigned char *src, size_t src_len, char **result)
@@ -136,6 +137,30 @@ if old_unicode in text:
 elif "filename_is_utf16be = 1;" not in text:
     raise SystemExit("unsupported libarchive RAR4 source: UTF-16BE conversion block mismatch")
 
+old_utf8 = '''      /*
+       * If FHD_UNICODE is set but no unicode data, this file name form
+       * is UTF-8, so we have to update a string conversion object for
+       * it accordingly.
+       */
+      if (rar->sconv_utf8 == NULL) {
+        rar->sconv_utf8 = archive_string_conversion_from_charset(
+           &a->archive, "UTF-8", 1);
+        if (rar->sconv_utf8 == NULL)
+          return (ARCHIVE_FATAL);
+      }
+      fn_sconv = rar->sconv_utf8;
+'''
+new_utf8 = '''      /*
+       * If FHD_UNICODE is set but no unicode data, the filename is already
+       * UTF-8. Keep it out of the locale-dependent conversion path.
+       */
+      filename_is_utf8 = 1;
+'''
+if old_utf8 in text:
+    text = text.replace(old_utf8, new_utf8, 1)
+elif "filename_is_utf8 = 1;" not in text:
+    raise SystemExit("unsupported libarchive RAR4 source: UTF-8 filename branch mismatch")
+
 old_path = "  if (archive_entry_copy_pathname_l(entry, filename, filename_size, fn_sconv))\n"
 new_path = '''  if (filename_is_utf16be)
   {
@@ -158,6 +183,8 @@ new_path = '''  if (filename_is_utf16be)
     archive_entry_set_pathname_utf8(entry, utf8_filename);
     free(utf8_filename);
   }
+  else if (filename_is_utf8)
+    archive_entry_set_pathname_utf8(entry, filename);
   else if (archive_entry_copy_pathname_l(entry, filename, filename_size, fn_sconv))
 '''
 if old_path in text:
