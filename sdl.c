@@ -353,6 +353,76 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
 		rtd->xbox_layout, rtd->face_buttons_rotate, g_hotkey_button_held);
 }
 
+/* The Miyoo Mini SDL2 fork exposes a placeholder "MMiyoo Joystick"
+ * (its joystick update callback is empty). Its mmiyoo video backend instead
+ * reports the handheld controls as keyboard events. Translate those events
+ * into SDL's positional GameController buttons so the reader can reuse its
+ * existing input handling and controller-layout/rotation logic.
+ *
+ * Firmware/backend key assignments:
+ *   D-pad: arrows; A: Space; B: LCtrl; X: LShift; Y: LAlt
+ *   L1: E; R1: T; L2: Tab; R2: Backspace
+ *   Select: RCtrl; Start: Return; Menu: Home
+ *
+ * The face-button translation is positional: Miyoo A is east (SDL B),
+ * B is south (SDL A), X is north (SDL Y), and Y is west (SDL X).
+ */
+static int TranslateMiyooKeyboardEvent(SDL_Event *event)
+{
+	const char *driver = SDL_GetCurrentVideoDriver();
+	SDL_Keycode key;
+	Uint8 button;
+	bool pressed;
+
+	if (!driver || strcmp(driver, "mmiyoo") != 0)
+		return 0;
+	if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP)
+		return 0;
+
+	pressed = event->type == SDL_KEYDOWN;
+	if (pressed && event->key.repeat)
+		return 1;
+
+	key = event->key.keysym.sym;
+	switch (key)
+	{
+		case SDLK_UP: button = SDL_CONTROLLER_BUTTON_DPAD_UP; break;
+		case SDLK_DOWN: button = SDL_CONTROLLER_BUTTON_DPAD_DOWN; break;
+		case SDLK_LEFT: button = SDL_CONTROLLER_BUTTON_DPAD_LEFT; break;
+		case SDLK_RIGHT: button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT; break;
+
+		/* Convert physical Miyoo face positions to SDL's standard positions. */
+		case SDLK_SPACE: button = SDL_CONTROLLER_BUTTON_B; break; /* Miyoo A: east */
+		case SDLK_LCTRL: button = SDL_CONTROLLER_BUTTON_A; break; /* Miyoo B: south */
+		case SDLK_LSHIFT: button = SDL_CONTROLLER_BUTTON_Y; break; /* Miyoo X: north */
+		case SDLK_LALT: button = SDL_CONTROLLER_BUTTON_X; break; /* Miyoo Y: west */
+
+		case SDLK_e: button = SDL_CONTROLLER_BUTTON_LEFTSHOULDER; break;
+		case SDLK_t: button = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER; break;
+		case SDLK_RCTRL: button = SDL_CONTROLLER_BUTTON_BACK; break;
+		case SDLK_RETURN: button = SDL_CONTROLLER_BUTTON_START; break;
+		case SDLK_HOME: button = SDL_CONTROLLER_BUTTON_GUIDE; break;
+
+		/* L2/R2 are handled by the existing trigger-axis navigation path. */
+		case SDLK_TAB:
+			event->type = SDL_CONTROLLERAXISMOTION;
+			event->caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+			event->caxis.value = pressed ? 32767 : 0;
+			return 0;
+		case SDLK_BACKSPACE:
+			event->type = SDL_CONTROLLERAXISMOTION;
+			event->caxis.axis = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+			event->caxis.value = pressed ? 32767 : 0;
+			return 0;
+		default:
+			return 0;
+	}
+
+	event->type = pressed ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+	event->cbutton.button = button;
+	return 0;
+}
+
 /* Help labels describe the physical face buttons that reach each logical
  * action after applying the user's controller layout and rotation settings. */
 static const char *HelpPhysicalFaceButton(ErmReader_RTD *rtd, int logical_button)
@@ -1452,6 +1522,8 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 
 		do
 		{
+			if (TranslateMiyooKeyboardEvent(&event))
+				event.type = SDL_USEREVENT; /* Ignore SDL key-repeat events. */
 			switch (event.type)
 			{
 				case SDL_QUIT: flags |= FLAG_QUIT; break;
