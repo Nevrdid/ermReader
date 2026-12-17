@@ -41,6 +41,11 @@ jobs:
             build-essential \
             cmake \
             curl \
+            libbz2-dev \
+            liblz4-dev \
+            liblzma-dev \
+            libzstd-dev \
+            zlib1g-dev \
             libsdl2-dev \
             fonts-dejavu-core \
             patch \
@@ -101,6 +106,11 @@ jobs:
             file \
             gcc-aarch64-linux-gnu \
             g++-aarch64-linux-gnu \
+            libbz2-dev:arm64 \
+            liblz4-dev:arm64 \
+            liblzma-dev:arm64 \
+            libzstd-dev:arm64 \
+            zlib1g-dev:arm64 \
             libdrm-dev:arm64 \
             libgbm-dev:arm64 \
             libegl1-mesa-dev:arm64 \

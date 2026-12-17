@@ -53,7 +53,7 @@ SDL2_CFLAGS ?= $(shell $(SDL2_CONFIG) --cflags)
 SDL2_LIBS ?= $(shell $(SDL2_CONFIG) --libs)
 CFLAGS := -O2 -Wall -DERMREADER_VERSION='"$(VERSION)"' $(ARCHFLAGS) -flto -ffunction-sections -fdata-sections -D_REENTRANT -I. -I$(MUPDF)/include -I$(LIBARCHIVE)/include $(SDL2_CFLAGS)
 LDFLAGS := $(ARCHFLAGS) -flto -Wl,--gc-sections -L$(MUPDF)/lib -L$(LIBARCHIVE)/lib $(SYSROOT_LIBDIR)
-LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -lstdc++ -lm
+LIBS := -lmupdf -lmupdf-third $(SDL2_LIBS) -larchive -llz4 -llzma -lzstd -lz -lbz2 -lstdc++ -lm
 OBJS := main.o ermreader.o sdl.o sdl_view.o sdl_ui_text.o sdl_display.o sdl_panels.o document_backend.o document_text.o document_outline.o font_catalog.o controller_mapping.o
 DEPFILES := $(OBJS:.o=.d)
 DEPFLAGS = -MMD -MP -MF $(@:.o=.d) -MT $@
