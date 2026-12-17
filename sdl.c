@@ -1208,6 +1208,45 @@ static void HotkeyChord(ErmReader_RTD *rtd, Uint8 button, unsigned short *flags)
 			break;
 	}
 }
+/* Print diagnostics only when SDL startup fails. Keep this compatible with
+ * older SDL2 releases used by handheld firmware (including early 2.0.x).
+ * SDL_GetVideoDriver enumerates drivers compiled into the loaded SDL library
+ * and does not require successful video initialization. */
+static void LogSDLInitFailure(const char *error)
+{
+	SDL_version compiled, linked;
+	int i, driver_count;
+
+	SDL_VERSION(&compiled);
+	SDL_GetVersion(&linked);
+
+	fprintf(stderr, "SDL initialization diagnostics:\n");
+	fprintf(stderr, "  Compile-time SDL: %u.%u.%u\n",
+		compiled.major, compiled.minor, compiled.patch);
+	fprintf(stderr, "  Runtime SDL:      %u.%u.%u\n",
+		linked.major, linked.minor, linked.patch);
+	fprintf(stderr, "  Available video drivers:");
+
+	driver_count = SDL_GetNumVideoDrivers();
+	if (driver_count <= 0)
+		fprintf(stderr, " (none)\n");
+	else
+	{
+		fprintf(stderr, "\n");
+		for (i = 0; i < driver_count; i++)
+		{
+			const char *name = SDL_GetVideoDriver(i);
+			fprintf(stderr, "    %d: %s\n", i, name ? name : "(unknown)");
+		}
+	}
+
+	fprintf(stderr, "  Active video driver: %s\n",
+		SDL_GetCurrentVideoDriver()
+			? SDL_GetCurrentVideoDriver() : "(not initialized)");
+	fprintf(stderr, "  SDL_Init error: %s\n",
+		error && *error ? error : "(no SDL error reported)");
+}
+
 static SDL_GameController *OpenFirstController( void )
 {
 	int i;
@@ -1283,7 +1322,10 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 
 	if (SDL_Init( SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER ))
 	{
-		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
+		char sdl_error[512];
+		snprintf(sdl_error, sizeof(sdl_error), "%s", SDL_GetError());
+		fprintf(stderr, "SDL_Init failed: %s\n", sdl_error);
+		LogSDLInitFailure(sdl_error);
 		ShutdownReaderSession();
 		return ERMREADER_EXIT_SDL_INIT;
 	}
