@@ -71,6 +71,8 @@ static RState g_help_return_state = NORMAL;
 static void CloseCurrentFile(ErmReader_RTD *rtd, unsigned short *flags);
 
 static bool	g_toc_active = false;
+/* The active SDL video backend is stable for the lifetime of the SDL session. */
+static bool	g_miyoo_backend = false;
 
 /* Tap the reader hotkey for the TOC; hold it for reader shortcuts. */
 static bool	g_hotkey_button_held = false;
@@ -369,12 +371,11 @@ static Uint8 MapControllerButton(ErmReader_RTD *rtd, Uint8 button)
  */
 static int TranslateMiyooKeyboardEvent(SDL_Event *event)
 {
-	const char *driver = SDL_GetCurrentVideoDriver();
 	SDL_Keycode key;
 	Uint8 button;
 	bool pressed;
 
-	if (!driver || strcmp(driver, "mmiyoo") != 0)
+	if (!g_miyoo_backend)
 		return 0;
 	if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP)
 		return 0;
@@ -1253,6 +1254,7 @@ static void ShutdownReaderSession(void)
 		SDL_DestroyWindow(g_window);
 		g_window = NULL;
 	}
+	g_miyoo_backend = false;
 	SDL_Quit();
 }
 
@@ -1284,6 +1286,12 @@ int	ErmReader_SDL_Main( ErmReader_RTD *rtd )
 		fprintf( stderr, "SDL_Init failed: %s\n", SDL_GetError() );
 		ShutdownReaderSession();
 		return ERMREADER_EXIT_SDL_INIT;
+	}
+
+	/* Cache the video backend once; input events are processed continuously. */
+	{
+		const char *video_driver = SDL_GetCurrentVideoDriver();
+		g_miyoo_backend = video_driver && strcmp(video_driver, "mmiyoo") == 0;
 	}
 
 	/* Open the first recognized SDL GameController at startup. */
