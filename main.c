@@ -50,6 +50,7 @@ static const char *help_text =
 "    -fullscreen                 to startup in fullscreen mode\n"
 "    -no-fullscreen              to startup in window mode\n"
 "    -cache=<MB>                 MuPDF store size in MiB (default: 32)\n"
+"    -aa=<0..8>                  MuPDF anti-aliasing level (default: 8)\n"
 "    -font=<name|file>           reading font family, built-in alias, or TTF/OTF path\n"
 "    -font-dir=<directory>       external font library (default: <data directory>/fonts)\n"
 "    -list-fonts                 list built-in and discovered reading fonts\n"
@@ -214,6 +215,7 @@ typedef struct {
     const char *export_path;
     const char *document_file;
     size_t mupdf_store_bytes;
+    int aa_level;
     int export_page;
     int export_width;
     int export_height;
@@ -240,6 +242,7 @@ static void InitializeStartupOptions(StartupOptions *options)
 {
     memset(options, 0, sizeof(*options));
     options->mupdf_store_bytes = 32u << 20;
+    options->aa_level = 8;
     options->export_page = 1;
     options->export_width = 320;
     options->export_height = 320;
@@ -356,6 +359,16 @@ static int ParseCommandLine(int argc, char *argv[],
             if (rtd->zoomstep <= 0)
                 err = 1;
             rtd->zoomstep += 1;
+        } else if (!strncmp(opt, "aa=", 3)) {
+            char *end;
+            long level;
+            opt += 3;
+            errno = 0;
+            level = strtol(opt, &end, 10);
+            if (end == opt || *end || errno == ERANGE || level < 0 || level > 8)
+                err = 1;
+            else
+                options->aa_level = (int)level;
         } else if (!strncmp(opt, "cache=", 6)) {
             char *end;
             unsigned long mb;
@@ -529,7 +542,7 @@ int main(int argc, char *argv[])
         return ERMREADER_EXIT_USAGE;
     }
 
-    db_configure(options.mupdf_store_bytes, -1);
+    db_configure(options.mupdf_store_bytes, options.aa_level);
 
     if (options.page_count_only)
         return PrintPageCount(options.document_file);
